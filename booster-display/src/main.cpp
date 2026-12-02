@@ -119,6 +119,10 @@ static uint32_t nextConnectAt = 0;
 static uint32_t lastLiveRequest = 0;
 static int failedConnects = 0;
 static String lastError = "";  // shown on screen under the status line
+// Link diagnostics, shown on screen when a connection drops.
+static uint32_t txCount = 0, rxCount = 0, connectedAt = 0;
+static uint16_t linkMtu = 0;
+static const char *selfDrop = nullptr;  // set when this firmware hangs up itself
 static int lastErrCode = 0;    // NimBLE error from the last connect attempt
 static String errHistory;      // last three connect error codes, e.g. "13,6,16"
 
@@ -274,6 +278,7 @@ static bool sendCmd(const uint8_t *cmd, size_t len) {
   memcpy(padded, cmd, len);
   aesBlock(padded, enc, true);
   bool ok = writeChr->writeValue(enc, 16, false);
+  if (ok) txCount++;
   Serial.printf("[tx] %s -> %s\r\n", toHex(cmd, len).c_str(), ok ? "ok" : "FAILED");
   return ok;
 }
@@ -351,6 +356,10 @@ static bool connectBooster() {
   boosterAsksGenuine = false;
   genuineSent = false;
   liveRequestsNoData = 0;
+  txCount = rxCount = 0;
+  connectedAt = millis();
+  linkMtu = client->getMTU();
+  selfDrop = nullptr;
   linkState = HANDSHAKE;
   hs = HS_START;
   hsDeadline = millis() + 500;  // app waits 500 ms before the first command
@@ -418,6 +427,7 @@ static void parseLive(const uint8_t *b) {
 }
 
 static void handlePacket(const RxPacket &pkt) {
+  rxCount++;
   uint8_t plain[64] = {0};
   size_t n = decryptPacket(pkt.data, pkt.len, plain);
   if (n < 16) {
@@ -667,8 +677,8 @@ static void render() {
   field(shown.status, st, 120, 200, 1, stc, 176);
   // Second line: why the last connection attempt failed.
   String err = (!liveFresh && lastError.length()) ? lastError : String("");
-  if (err.length() > 20) err = err.substring(0, 20);
-  field(shown.err, err, 120, 212, 1, C_RED, 140);
+  if (err.length() > 22) err = err.substring(0, 22);
+  field(shown.err, err, 120, 212, 1, C_RED, 150);
 }
 
 // ----------------------------------------------------------------------------
@@ -781,19 +791,32 @@ void loop() {
       }
       if (connected && now - d.at > 45000) {
         Serial.println("[proto] no data for 45 s, reconnecting");
+        selfDrop = "NODATA";
         client->disconnect();
       }
       break;
     }
   }
 
+  if ((linkState == HANDSHAKE || linkState == LIVE) && connected)
+    linkMtu = client->getMTU();  // track MTU exchange result
   if (linkState == HANDSHAKE || linkState == LIVE) {
     if (!connected) {
       Serial.printf("[ble] link lost (reason %d)\r\n", lastDisconnectReason);
       writeChr = nullptr;
       linkState = BACKOFF;
       nextConnectAt = now + 5000;
-      lastError = "link lost " + String(lastDisconnectReason);
+      // e.g. "534 VER r0/1 31s m247": reason, step reached, packets
+      // received/sent, seconds connected, negotiated MTU.
+      const char *step = selfDrop ? selfDrop
+                       : linkState == LIVE ? "LIVE"
+                       : hs == HS_START ? "START" : hs == HS_VERSION ? "VER"
+                       : hs == HS_GENUINE ? "GEN" : hs == HS_STARTS ? "CNT"
+                       : hs == HS_LIVE_REQ ? "REQ" : "ACK";
+      lastError = String(lastDisconnectReason) + " " + step + " r" + String(rxCount) +
+                  "/" + String(txCount) + " " + String((now - connectedAt) / 1000) +
+                  "s m" + String(linkMtu);
+      Serial.println("[ble] link lost: " + lastError);
       setStatus("retry in 5s");
       startScan();
     } else if (linkState == HANDSHAKE) {

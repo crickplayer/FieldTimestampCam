@@ -15,6 +15,18 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Bump `FW_VERSION` in `src/ota.h` for every release.
 - Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
 
+## Field test 3 and v1.2.3: link drops with 534
+- In the car with v1.2.2, the board **connects** but then drops with `link lost 534` (0x216 = HCI 0x16, terminated by the **local** host). The next attempt gives `conn err 16`, which the stack reset clears.
+- Indoors, far from the car: `conn err 13` (timeout, booster out of range). Expected.
+- The phone log was blocked: the Fold doesn't see the board over USB-C. Likely cause: the Super Mini lacks CC resistors. The user is getting a USB-C OTG adapter plus an A-to-C cable.
+- v1.2.3 puts a breadcrumb on screen at link loss, `<reason> <step> r<rx>/<tx> <secs>s m<mtu>`, e.g. `534 VER r0/1 31s m247`:
+  - step: START, VER, GEN, CNT, REQ, ACK, LIVE, or NODATA (this firmware's own 45 s no-data hang-up)
+- Reading the result:
+  - ~30 s with r0: a GATT/ATT timeout, so a request went unanswered
+  - m23: the MTU exchange didn't complete, and 48-byte notifications won't fit
+  - NODATA: live data stopped
+- App 1,069,648 bytes (81 %).
+
 ## Field test 2 and v1.2.2: connection fails with error 6 or 16
 - With v1.2.1 in the car, broadcast data works (12.78 V, 86 %, NORMAL). The connection fails with `connect err 6`, and later `connect err 16`.
 - NimBLE 2.5.2 source:
