@@ -69,6 +69,16 @@ const char *otaSlotName() {
 
 bool otaActive() { return active; }
 
+static bool shortPress = false;
+bool otaTakeShortPress() {
+  bool p = shortPress;
+  shortPress = false;
+  return p;
+}
+
+// Default: nothing to free. main.cpp overrides it to release its frame buffer.
+__attribute__((weak)) void otaOnEnterUpdateMode() {}
+
 // ---------------------------------------------------------------- screen ----
 static void center(const String &s, int y, int size, uint16_t col) {
   tft.setTextSize(size);
@@ -217,6 +227,7 @@ static void enterUpdateMode() {
   Serial.println("[ota] entering update mode");
   active = true;
   activeSince = millis();
+  otaOnEnterUpdateMode();  // let the app free memory (e.g. its screen frame)
 
   // Free the radio and RAM used by Bluetooth before starting Wi-Fi.
   NimBLEDevice::getScan()->stop();
@@ -297,8 +308,13 @@ void otaLoop() {
   }
 
   // BOOT held for 1 s: enter update mode, or leave it (reboot).
+  // A shorter tap (50-900 ms) is reported through otaTakeShortPress().
   bool down = digitalRead(PIN_BOOT) == LOW;
   if (!down) {
+    if (bootDownAt && !waitRelease) {
+      uint32_t held = now - bootDownAt;
+      if (held >= 50 && held < 900 && !active) shortPress = true;
+    }
     waitRelease = false;
     bootDownAt = 0;
   } else if (!waitRelease) {

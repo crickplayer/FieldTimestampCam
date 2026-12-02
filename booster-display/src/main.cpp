@@ -19,12 +19,14 @@
 // or history commands.
 
 #include <Arduino.h>
+#include <stdarg.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_GC9A01A.h>
 #include <NimBLEDevice.h>
 #include "mbedtls/aes.h"
 #include "ota.h"  // Wi-Fi update: keep in every build
+#include "ui.h"   // screen drawing (also used by tools/ui-preview)
 
 // ----------------------------------------------------------------------------
 // User settings
@@ -80,6 +82,7 @@ struct LiveData {
   uint16_t starterCentiV = 0;
   int starterTemp = 0;
   uint8_t flags = 0;       // byte 15 status bits
+  bool engineOn = false;   // byte 24 == 01
 };
 
 struct AdvData {
@@ -89,6 +92,8 @@ struct AdvData {
   int carPct = 0;
   uint16_t carCentiV = 0;
   int rssi = 0;
+  uint16_t crankCentiV = 0;  // bytes 11-12: last cranking voltage
+  int crankState = 0;        // byte 13
 };
 
 struct RxPacket {
@@ -136,6 +141,18 @@ static void noteConnectError(int code) {
   lastError = "conn err " + errHistory;
 }
 static float fwVersion = 0;
+static long startCount = -1;   // starter start counter (D1 55 04 reply)
+static int uiPage = 0;         // 0 gauges, 1 details (short BOOT tap)
+static uint32_t uiPageAt = 0;
+static GFXcanvas16 *frame = nullptr;  // off-screen frame: flicker-free drawing
+
+// Age of a timestamp taken with millis(). Never wraps when the timestamp is a
+// little newer than a "now" read earlier in the same loop pass (that wrap made
+// the 45 s no-data timeout fire after 3 s).
+static inline uint32_t ageMs(uint32_t t) {
+  uint32_t n = millis();
+  return (int32_t)(n - t) > 0 ? n - t : 0;
+}
 static bool boosterAsksGenuine = false;  // version reply byte 5 == 00
 static bool genuineSent = false;
 static int liveRequestsNoData = 0;
@@ -206,6 +223,8 @@ static bool decodeAdvert(const NimBLEAdvertisedDevice *dev) {
         a.carStatus = plain[9];
         a.carCentiV = (plain[6] << 8) | plain[7];  // 11-12 = last crank voltage
         a.rssi = dev->getRSSI();
+        a.crankCentiV = (plain[11] << 8) | plain[12];
+        a.crankState = plain[13];
         if (a.carPct <= 100 && a.carCentiV < 2000) {
           portENTER_CRITICAL(&mux);
           adv = a;
@@ -418,8 +437,9 @@ static void parseLive(const uint8_t *b) {
   d.starterPct = b[12];
   d.starterCentiV = (b[13] << 8) | b[14];
   d.flags = b[15];
+  d.engineOn = b[24] == 0x01;
   if (d.flags & 0x40) d.carStatus = -1;               // battery not connected
-  else if (b[24] == 0x01) d.carStatus = 3;            // engine running flag
+  else if (d.engineOn) d.carStatus = 3;               // engine running flag
   if (d.carPct > 100 || d.starterPct > 100) return;   // corrupt frame
   portENTER_CRITICAL(&mux);
   live = d;
@@ -456,6 +476,7 @@ static void handlePacket(const RxPacket &pkt) {
       if (hs == HS_GENUINE) advanceHandshake();
       break;
     case 0x04:
+      startCount = ((long)plain[3] << 24) | ((long)plain[4] << 16) | (plain[5] << 8) | plain[6];
       Serial.printf("[proto] starter start count %lu\r\n",
                     (unsigned long)((plain[3] << 24) | (plain[4] << 16) |
                                     (plain[5] << 8) | plain[6]));
@@ -482,124 +503,52 @@ static void handlePacket(const RxPacket &pkt) {
 }
 
 // ----------------------------------------------------------------------------
-// Display
+// Display: build a UiModel from the current state, draw it with ui.cpp
 // ----------------------------------------------------------------------------
-static const uint16_t C_BG = GC9A01A_BLACK;
-static const uint16_t C_DIM = 0x4208;
-static const uint16_t C_LABEL = 0x9CF3;
-static const uint16_t C_GREEN = 0x07E8;
-static const uint16_t C_ORANGE = 0xFD20;
-static const uint16_t C_RED = 0xF8A2;
-static const uint16_t C_CYAN = 0x2E7F;
-static const uint16_t C_PURPLE = 0xCB3F;
-
-static uint16_t pctColor(int pct) {
-  if (pct < 25) return C_RED;
-  if (pct < 55) return C_ORANGE;
-  return C_GREEN;
+static void setSide(UiSide &s, uint16_t cv, int pct, const char *pill, uint16_t col,
+                    bool stale = false) {
+  s.has = true;
+  s.stale = stale;
+  s.centiV = cv;
+  s.pct = pct;
+  s.color = col;
+  snprintf(s.pill, sizeof(s.pill), "%s", pill);
 }
 
-static void textCentered(const String &s, int cx, int y, int size, uint16_t fg,
-                         int clearW) {
-  tft.setTextSize(size);
-  if (clearW > 0) tft.fillRect(cx - clearW / 2, y, clearW, 8 * size, C_BG);
-  tft.setTextColor(fg);
-  int w = s.length() * 6 * size;
-  tft.setCursor(cx - w / 2, y);
-  tft.print(s);
-}
-
-// Angles: 0 = top, clockwise, degrees.
-static void fillArc(int r0, int r1, float a0, float a1, uint16_t col) {
-  if (a1 < a0) std::swap(a0, a1);
-  const int cx = 120, cy = 120;
-  for (float a = a0; a < a1; a += 2) {
-    float b = min(a + 2, a1);
-    float ra = radians(a), rb = radians(b);
-    int x0 = cx + r0 * sin(ra), y0 = cy - r0 * cos(ra);
-    int x1 = cx + r1 * sin(ra), y1 = cy - r1 * cos(ra);
-    int x2 = cx + r0 * sin(rb), y2 = cy - r0 * cos(rb);
-    int x3 = cx + r1 * sin(rb), y3 = cy - r1 * cos(rb);
-    tft.fillTriangle(x0, y0, x1, y1, x2, y2, col);
-    tft.fillTriangle(x1, y1, x2, y2, x3, y3, col);
+static void carStatusInfo(int st, const char *&text, uint16_t &col) {
+  switch (st) {
+    case -1: text = "NO BATTERY"; col = ui::RED; break;
+    case 1: text = "LOW BATTERY"; col = ui::RED; break;
+    case 2: text = "CHARGING"; col = ui::CYAN; break;
+    case 3: text = "ENGINE ON"; col = ui::CYAN; break;
+    default: text = "NORMAL"; col = ui::GREEN; break;
   }
 }
 
-// Car gauge on the left (200..340 deg), starter on the right (160..20 deg),
-// both filling from the bottom upwards.
-static void drawGauge(bool left, int pct, uint16_t col) {
-  const int r0 = 108, r1 = 118;
-  const float span = 140;
-  pct = constrain(pct, 0, 100);
-  float fill = span * pct / 100.0f;
-  if (left) {
-    fillArc(r0, r1, 200, 200 + fill, col);
-    fillArc(r0, r1, 200 + fill, 340, C_DIM);
-  } else {
-    fillArc(r0, r1, 160 - fill, 160, col);
-    fillArc(r0, r1, 20, 160 - fill, C_DIM);
-  }
+static void starterStatusInfo(const LiveData &d, const char *&text, uint16_t &col) {
+  if (d.flags & 0x10) { text = "TOO HOT"; col = ui::RED; return; }
+  if (d.flags & 0x20) { text = "TOO COLD"; col = ui::ORANGE; return; }
+  if (d.flags & 0x01) { text = "FAULT"; col = ui::RED; return; }
+  if (!(d.flags & 0x04)) { text = "OFF"; col = ui::MUTED; return; }
+  if (d.starterStatus == 2) { text = "CHARGING"; col = ui::CYAN; return; }
+  if (d.starterStatus == 1) { text = "DISCHARGING"; col = ui::ORANGE; return; }
+  text = "IDLE";
+  col = d.starterPct >= 50 ? ui::GREEN : d.starterPct >= 25 ? ui::ORANGE : ui::RED;
 }
 
-static String volts(uint16_t centi) {
-  char buf[8];
-  snprintf(buf, sizeof(buf), "%u.%02u", centi / 100, centi % 100);
-  return buf;
+static void addRow(UiModel &m, const char *label, uint16_t col, const char *fmt, ...) {
+  if (m.rowCount >= 7) return;
+  UiRow &r = m.rows[m.rowCount++];
+  snprintf(r.label, sizeof(r.label), "%s", label);
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(r.value, sizeof(r.value), fmt, ap);
+  va_end(ap);
+  r.color = col;
 }
 
-static const char *carStatusText(int s) {
-  switch (s) {
-    case -1: return "NOT CONNECTED";
-    case 0: return "NORMAL";
-    case 1: return "LOW BATTERY";
-    case 2: return "CHARGING";
-    case 3: return "ENGINE ON";
-    default: return "";
-  }
-}
-static uint16_t carStatusColor(int s) {
-  return s == 0 ? C_GREEN : s == 2 || s == 3 ? C_CYAN : C_RED;
-}
-static const char *starterStatusText(int s) {
-  switch (s) {
-    case 0: return "IDLE";
-    case 1: return "DISCHARGING";
-    case 2: return "CHARGING";
-    default: return "";
-  }
-}
-
-static void drawStatic() {
-  tft.fillScreen(C_BG);
-  tft.cp437(true);
-  textCentered("SUPER STARTER", 120, 26, 1, C_LABEL, 0);
-  textCentered("CAR", 66, 50, 2, C_CYAN, 0);
-  textCentered("STARTER", 174, 50, 2, C_PURPLE, 0);
-  tft.drawFastVLine(120, 48, 128, C_DIM);
-  textCentered("VOLTS", 66, 104, 1, C_LABEL, 0);
-  textCentered("VOLTS", 174, 104, 1, C_LABEL, 0);
-  drawGauge(true, 0, C_DIM);
-  drawGauge(false, 0, C_DIM);
-  String ver = String("v") + FW_VERSION + " " + otaSlotName();
-  if (strlen(otaResetReason())) ver += String(" ") + otaResetReason();
-  textCentered(ver, 120, 226, 1, strlen(otaResetReason()) ? C_RED : C_DIM, 0);
-}
-
-struct Shown {
-  String carV, carP, carS, stV, stP, stS, temp, status, err;
-  int carGauge = -1, stGauge = -1;
-  uint16_t carGaugeCol = 0, stGaugeCol = 0;
-} shown;
-
-static void field(String &cache, const String &val, int cx, int y, int size,
-                  uint16_t col, int clearW) {
-  String key = val + "#" + String(col);
-  if (cache == key) return;
-  cache = key;
-  textCentered(val, cx, y, size, col, clearW);
-}
-
-static void render() {
+static void buildModel(UiModel &m) {
+  memset(&m, 0, sizeof(m));
   LiveData d;
   AdvData a;
   portENTER_CRITICAL(&mux);
@@ -607,84 +556,138 @@ static void render() {
   a = adv;
   portEXIT_CRITICAL(&mux);
 
-  uint32_t now = millis();
-  bool liveFresh = d.valid && linkState == LIVE && now - d.at < STALE_MS;
-  bool advFresh = a.valid && now - a.at < BROADCAST_STALE_MS;
-  bool advOld = a.valid && !advFresh && now - a.at < BROADCAST_FORGET_MS;
+  bool liveFresh = d.valid && linkState == LIVE && ageMs(d.at) < STALE_MS;
+  bool advFresh = a.valid && ageMs(a.at) < BROADCAST_STALE_MS;
+  bool advOld = a.valid && !advFresh && ageMs(a.at) < BROADCAST_FORGET_MS;
+  m.page = uiPage;
 
-  // Car side: live data first, broadcast data as fallback, then last known
-  // broadcast values (dimmed) for up to 15 minutes.
-  bool carOk = liveFresh || advFresh || advOld;
-  int carPct = liveFresh ? d.carPct : a.carPct;
-  uint16_t carCV = liveFresh ? d.carCentiV : a.carCentiV;
-  int carSt = liveFresh ? d.carStatus : a.carStatus;
-  uint16_t carCol = carOk ? (carCV < 1200 ? C_RED : carCV < 1240 ? C_ORANGE : C_GREEN)
-                          : C_DIM;
-  if (advOld && !liveFresh) carCol = C_LABEL;
-
-  field(shown.carV, carOk ? volts(carCV) : String("--.--"), 66, 76, 3, carCol, 100);
-  field(shown.carP, carOk ? String(carPct) + "%" : String("--%"), 66, 120, 3,
-        carOk ? (advOld && !liveFresh ? C_LABEL : pctColor(carPct)) : C_DIM, 96);
-  String carStText = !carOk ? String("")
-                   : (advOld && !liveFresh)
-                       ? "LAST " + String((now - a.at) / 60000 + 1) + " MIN AGO"
-                       : String(carStatusText(carSt));
-  field(shown.carS, carStText, 66, 156, 1,
-        advOld && !liveFresh ? C_LABEL : carStatusColor(carSt), 100);
-
-  int cg = carOk ? carPct : 0;
-  uint16_t cgc = !carOk ? C_DIM : (advOld && !liveFresh) ? C_LABEL : pctColor(carPct);
-  if (cg != shown.carGauge || cgc != shown.carGaugeCol) {
-    shown.carGauge = cg;
-    shown.carGaugeCol = cgc;
-    drawGauge(true, cg, cgc);
-  }
-
-  // Starter side: only available over the live connection.
-  field(shown.stV, liveFresh ? volts(d.starterCentiV) : String("--.--"), 174, 76, 3,
-        liveFresh ? C_PURPLE : C_DIM, 100);
-  field(shown.stP, liveFresh ? String(d.starterPct) + "%" : String("--%"), 174, 120,
-        3, liveFresh ? pctColor(d.starterPct) : C_DIM, 96);
-  String stState = "";
-  uint16_t stCol = C_LABEL;
+  // Car: live data first, then broadcast, then last known broadcast (dimmed).
+  const char *txt;
+  uint16_t col;
   if (liveFresh) {
-    if (d.flags & 0x10) { stState = "OVER TEMP"; stCol = C_RED; }
-    else if (d.flags & 0x20) { stState = "TOO COLD"; stCol = C_ORANGE; }
-    else if (d.flags & 0x01) { stState = "STARTER FAULT"; stCol = C_RED; }
-    else stState = starterStatusText(d.starterStatus);
-  }
-  field(shown.stS, stState, 174, 156, 1, stCol, 100);
-
-  int sg = liveFresh ? d.starterPct : 0;
-  uint16_t sgc = liveFresh ? pctColor(d.starterPct) : C_DIM;
-  if (sg != shown.stGauge || sgc != shown.stGaugeCol) {
-    shown.stGauge = sg;
-    shown.stGaugeCol = sgc;
-    drawGauge(false, sg, sgc);
+    carStatusInfo(d.carStatus, txt, col);
+    setSide(m.car, d.carCentiV, d.carPct, txt, col);
+  } else if (advFresh) {
+    carStatusInfo(a.carStatus, txt, col);
+    setSide(m.car, a.carCentiV, a.carPct, txt, col);
+  } else if (advOld) {
+    char ago[20];
+    snprintf(ago, sizeof(ago), "%lu MIN AGO", (unsigned long)(ageMs(a.at) / 60000 + 1));
+    setSide(m.car, a.carCentiV, a.carPct, ago, ui::MUTED, true);
+  } else {
+    m.car.color = ui::DIM;
   }
 
-  String temp = liveFresh ? String(d.starterTemp) + (char)247 + "C" : String("");
-  field(shown.temp, temp, 120, 176, 2, C_LABEL, 90);
+  // Starter: only over the live connection.
+  if (liveFresh) {
+    starterStatusInfo(d, txt, col);
+    setSide(m.starter, d.starterCentiV, d.starterPct, txt, col);
+    m.hasTemp = true;
+    m.tempF = (d.starterTemp * 9 + 160) / 5;  // C -> F, rounded
+    m.tempColor = d.starterTemp >= 60 ? ui::RED
+                : d.starterTemp >= 50 ? ui::ORANGE
+                : d.starterTemp <= -10 ? ui::CYAN : ui::MUTED;
+  } else {
+    m.starter.color = ui::DIM;
+  }
 
-  String st;
-  uint16_t stc = C_ORANGE;
-  if (liveFresh) { st = "LIVE"; stc = C_GREEN; }
-  else if (advFresh && linkState != LIVE) {
-    st = CONNECT_FOR_LIVE ? "BCAST | " + statusLine : String("BROADCAST");
-    stc = C_CYAN;
-  } else st = statusLine;
-  if (st.length() > 24) st = st.substring(0, 24);
-  field(shown.status, st, 120, 200, 1, stc, 176);
-  // Second line: why the last connection attempt failed.
-  String err = (!liveFresh && lastError.length()) ? lastError : String("");
-  if (err.length() > 22) err = err.substring(0, 22);
-  field(shown.err, err, 120, 212, 1, C_RED, 150);
+  // Link state + one line of detail (error first, else what it's doing).
+  if (liveFresh) {
+    snprintf(m.link, sizeof(m.link), "LIVE");
+    m.linkColor = ui::GREEN;
+  } else if (advFresh) {
+    snprintf(m.link, sizeof(m.link), "BROADCAST");
+    m.linkColor = ui::CYAN;
+  } else {
+    bool busy = linkState == CONNECTING || linkState == HANDSHAKE;
+    snprintf(m.link, sizeof(m.link), "%s", busy ? "CONNECTING" : "SEARCHING");
+    m.linkColor = ui::ORANGE;
+  }
+  if (!liveFresh) {
+    if (lastError.length()) {
+      snprintf(m.sub, sizeof(m.sub), "%s", lastError.c_str());
+      m.subColor = ui::RED;
+    } else if (CONNECT_FOR_LIVE) {
+      String st = statusLine;
+      st.toLowerCase();
+      snprintf(m.sub, sizeof(m.sub), "%s", st.c_str());
+      m.subColor = ui::MUTED;
+    }
+  }
+  const char *why = otaResetReason();
+  snprintf(m.version, sizeof(m.version), "v%s %s%s%s", FW_VERSION, otaSlotName(),
+           why[0] ? " " : "", why);
+  m.versionColor = why[0] ? ui::RED : ui::DIM;
+
+  // Details page rows (only built while that page shows: the signal strength
+  // changes constantly and would force a redraw of the gauges page)
+  if (m.page != 1) return;
+  if (m.car.has)
+    addRow(m, "Car battery", m.car.stale ? ui::MUTED : m.car.color, "%u.%02u V  %d%%",
+           m.car.centiV / 100, m.car.centiV % 100, m.car.pct);
+  else
+    addRow(m, "Car battery", ui::DIM, "--");
+  if (liveFresh) {
+    addRow(m, "Starter", m.starter.color, "%u.%02u V  %d%%", d.starterCentiV / 100,
+           d.starterCentiV % 100, d.starterPct);
+    addRow(m, "Starter temp", m.tempColor, "%d\xB0" "F  %d\xB0" "C", m.tempF, d.starterTemp);
+    if (d.engineOn) {
+      // alternator check while the engine runs
+      bool low = d.carCentiV < 1350, high = d.carCentiV > 1490;
+      addRow(m, "Alternator", low || high ? ui::ORANGE : ui::GREEN, "%u.%02u V %s",
+             d.carCentiV / 100, d.carCentiV % 100, low ? "LOW" : high ? "HIGH" : "OK");
+    } else {
+      addRow(m, "Engine", ui::MUTED, "off");
+    }
+  } else {
+    addRow(m, "Starter", ui::DIM, "--");
+  }
+  if (startCount >= 0) addRow(m, "Starts", ui::TEXT, "%ld", startCount);
+  if (a.valid && a.crankCentiV > 0 && a.crankCentiV < 2000)
+    addRow(m, "Last crank", a.crankCentiV < 960 ? ui::RED : ui::TEXT, "%u.%02u V",
+           a.crankCentiV / 100, a.crankCentiV % 100);
+  if (a.valid || fwVersion > 0) {
+    char fw[10] = "";
+    if (fwVersion > 0) snprintf(fw, sizeof(fw), "fw %.1f ", fwVersion);
+    if (a.valid)
+      addRow(m, "Booster", ui::TEXT, "%s %d dBm", fw, a.rssi);
+    else
+      addRow(m, "Booster", ui::TEXT, "%s", fw);
+  }
+}
+
+// Draw only when something on screen changed.
+static void render(bool force = false) {
+  static UiModel last;
+  static bool drawn = false;
+  UiModel m;
+  buildModel(m);
+  if (!force && drawn && memcmp(&m, &last, sizeof(m)) == 0) return;
+  last = m;
+  drawn = true;
+  if (frame) {
+    uiDraw(*frame, m);
+    tft.drawRGBBitmap(0, 0, frame->getBuffer(), 240, 240);
+  } else {
+    uiDraw(tft, m);  // not enough memory for a frame: draw directly
+  }
+}
+
+// Called by ota.cpp just before Wi-Fi update mode starts: give its memory back.
+void otaOnEnterUpdateMode() {
+  delete frame;
+  frame = nullptr;
 }
 
 // ----------------------------------------------------------------------------
 // Main
 // ----------------------------------------------------------------------------
 void setup() {
+  SPI.begin(PIN_SCK, -1, PIN_MOSI, PIN_CS);
+  tft.begin(16000000);  // 16 MHz: reliable over jumper wires
+  tft.setRotation(0);
+  uiDrawSplash(tft, "v" FW_VERSION);
+
   Serial.begin(115200);
   // Give a USB serial console up to 3 s to attach so the boot lines are seen.
   for (uint32_t t0 = millis(); !Serial && millis() - t0 < 3000;) delay(10);
@@ -693,11 +696,16 @@ void setup() {
 
   rxQueue = xQueueCreate(16, sizeof(RxPacket));
 
-  SPI.begin(PIN_SCK, -1, PIN_MOSI, PIN_CS);
-  tft.begin(16000000);  // 16 MHz: reliable over jumper wires (40 MHz left the screen blank)
-  tft.setRotation(0);
-  drawStatic();
-  render();
+  // Off-screen frame (115 KB) for flicker-free drawing; falls back to direct
+  // drawing if there isn't enough memory.
+  Serial.printf("[ui] free heap before frame: %u\r\n", (unsigned)ESP.getFreeHeap());
+  frame = new GFXcanvas16(240, 240);
+  if (!frame->getBuffer()) {
+    delete frame;
+    frame = nullptr;
+  }
+  Serial.printf("[ui] frame %s, free heap %u\r\n", frame ? "ok" : "unavailable",
+                (unsigned)ESP.getFreeHeap());
 
   // Self-test the decoder with a frame captured from a real JS300.
   const uint8_t sample[16] = {0x6b, 0x8a, 0xdc, 0x7c, 0xb0, 0xa4, 0x0e, 0xb5,
@@ -779,7 +787,7 @@ void loop() {
         hsDeadline = now + 2000;
       }
       if ((int32_t)(now - hsDeadline) >= 0) advanceHandshake();
-      if (hs == HS_DONE && now - lastLiveRequest > 6000) requestLive();
+      if (hs == HS_DONE && ageMs(lastLiveRequest) > 6000) requestLive();
       break;
 
     case LIVE: {
@@ -787,11 +795,11 @@ void loop() {
       portENTER_CRITICAL(&mux);
       d = live;
       portEXIT_CRITICAL(&mux);
-      if (connected && now - d.at > 5000 && now - lastLiveRequest > 5000) {
+      if (connected && ageMs(d.at) > 5000 && ageMs(lastLiveRequest) > 5000) {
         Serial.println("[proto] live data paused, asking again");
         requestLive();
       }
-      if (connected && now - d.at > 45000) {
+      if (connected && ageMs(d.at) > 45000) {
         Serial.println("[proto] no data for 45 s, reconnecting");
         selfDrop = "NODATA";
         client->disconnect();
@@ -810,9 +818,6 @@ void loop() {
   if (linkState == HANDSHAKE || linkState == LIVE) {
     if (!connected) {
       Serial.printf("[ble] link lost (reason %d)\r\n", lastDisconnectReason);
-      writeChr = nullptr;
-      linkState = BACKOFF;
-      nextConnectAt = now + 5000;
       // e.g. "534 VER r0/1 31s m247": reason, step reached, packets
       // received/sent, seconds connected, negotiated MTU.
       const char *step = selfDrop ? selfDrop
@@ -820,8 +825,11 @@ void loop() {
                        : hs == HS_START ? "START" : hs == HS_VERSION ? "VER"
                        : hs == HS_GENUINE ? "GEN" : hs == HS_STARTS ? "CNT"
                        : hs == HS_LIVE_REQ ? "REQ" : "ACK";
+      writeChr = nullptr;
+      linkState = BACKOFF;
+      nextConnectAt = now + 5000;
       lastError = String(lastDisconnectReason) + " " + step + " r" + String(rxCount) +
-                  "/" + String(txCount) + " " + String((now - connectedAt) / 1000) +
+                  "/" + String(txCount) + " " + String(ageMs(connectedAt) / 1000) +
                   "s m" + String(linkMtu);
       Serial.println("[ble] link lost: " + lastError);
       setStatus("retry in 5s");
@@ -839,9 +847,18 @@ void loop() {
                   targetSeen ? "yes" : "no");
   }
 
+  // Short BOOT tap: switch between gauges and details. Details go back to
+  // the gauges after 30 s.
+  if (otaTakeShortPress()) {
+    uiPage ^= 1;
+    uiPageAt = millis();
+    render(true);
+  }
+  if (uiPage == 1 && ageMs(uiPageAt) > 30000) uiPage = 0;
+
   static uint32_t lastDraw = 0;
-  if (now - lastDraw > 250) {
-    lastDraw = now;
+  if (ageMs(lastDraw) > 250) {
+    lastDraw = millis();
     render();
   }
   delay(10);

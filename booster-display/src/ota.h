@@ -9,10 +9,12 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "1.2.4"
+#define FW_VERSION "1.3.0"
 
 void otaSetup();             // call at the start of setup()
 void otaLoop();              // call at the start of every loop()
 bool otaActive();            // true while in update mode (skip normal work)
 const char *otaSlotName();   // running app slot, e.g. "app0"
 const char *otaResetReason(); // "brownout", "crash", "watchdog" or ""
+bool otaTakeShortPress();     // true once after a short BOOT tap (< 0.9 s)
+void otaOnEnterUpdateMode();  // weak hook: free memory before Wi-Fi starts

@@ -12,6 +12,25 @@ module on a small round screen:
 The firmware is **read-only**. It never sends boost/start, firmware-update, clock,
 battery-type or history commands.
 
+## Screens
+* **Gauges** (default):
+  * car on the left, starter on the right
+  * gauge ring, percent and status pill all take the status colour: green normal, red low/fault, orange warning, cyan charging/engine on, grey old or unavailable
+  * starter temperature in °F
+  * link state (LIVE / BROADCAST / SEARCHING) with the last error underneath
+  * firmware version and app slot at the bottom
+* **Details**: tap **BOOT** briefly to open it; it returns to the gauges after 30 s. It shows:
+  * car and starter volts/percent
+  * starter temperature in °F and °C
+  * engine off, or an alternator check (OK / LOW / HIGH) while the engine runs
+  * booster start count
+  * last cranking voltage
+  * booster firmware and Bluetooth signal
+* Holding **BOOT** for 1 s still opens Wi-Fi update mode.
+
+Layout changes can be checked on a computer: `tools/ui-preview` builds the real `src/ui.cpp`
+against the graphics library and writes PNGs of sample screens (see the comment in `preview.cpp`).
+
 ## Wiring (same as the Schematik build)
 
 | Screen pin | ESP32-C3 Super Mini |

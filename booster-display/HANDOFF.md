@@ -15,6 +15,30 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Bump `FW_VERSION` in `src/ota.h` for every release.
 - Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
 
+## Field test 5 and v1.3.0: LIVE works; redesign
+- With v1.2.4 the display reaches **LIVE**: car 12.50 V / 58 % LOW, starter 14.80 V / 98 % IDLE, 43 °C.
+- The starter data dropped in and out: `NODATA r6/3 3s`. Same class of bug as before: in LIVE, `now - d.at` wrapped because packets processed after `now` was read set `d.at > now`. Fixed with `ageMs()`, which never wraps, used for every data-age check. The link-lost step label is now computed before `linkState` changes.
+- User requests, done in v1.3.0:
+  - °F
+  - gauge, percent and pill colour follow the status (red for LOW, etc.)
+  - better visuals
+  - more information from the app
+- Implementation:
+  - `src/ui.h` / `src/ui.cpp` are pure drawing (UiModel to Adafruit_GFX): FreeSans fonts, rounded gauge arcs, status pills
+  - `main.cpp` builds the UiModel and draws it into a 115 KB `GFXcanvas16` frame, pushed with `drawRGBBitmap` (no flicker); it falls back to direct drawing if the allocation fails
+  - the frame is freed through the weak hook `otaOnEnterUpdateMode()` before Wi-Fi starts
+- Details page (short BOOT tap via `otaTakeShortPress()`; a 1 s hold still opens update mode):
+  - start count (D15504), booster fw (D15501), RSSI and last crank V (advert bytes 11-12)
+  - alternator check while the engine runs (car V 13.5–14.9 = OK)
+- `tools/ui-preview` renders `ui.cpp` on the desktop (stub Arduino headers plus the real GFX library) to PNGs: `preview.cpp`, `render.py`, `sheet.py`.
+- App 1,097,568 bytes (83 %).
+- Possible next features, from the app's protocol:
+  - voltage history graph (D15505, every 2 min)
+  - start history and crank quality (D1550A, D15503)
+  - battery health / CCA test (D15529, an active test: ask first)
+  - on-screen alerts (low power, abnormal crank)
+  - excluded on purpose: force start (D1550F) and any settings writes
+
 ## Field test 4 and v1.2.4: ROOT CAUSE FOUND (my bug)
 - v1.2.3 was installed **over Wi-Fi OTA** (the screen shows `v1.2.3 app1`), so the OTA path works end to end.
 - Breadcrumb: `534 START r0/0 4294964…`. The seconds value is a wrapped negative number, so "link lost" fired in the same `loop()` pass as the connect.
