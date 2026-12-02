@@ -636,7 +636,7 @@ void setup() {
   rxQueue = xQueueCreate(16, sizeof(RxPacket));
 
   SPI.begin(PIN_SCK, -1, PIN_MOSI, PIN_CS);
-  tft.begin(40000000);
+  tft.begin(16000000);  // 16 MHz: reliable over jumper wires (40 MHz left the screen blank)
   tft.setRotation(0);
   drawStatic();
   render();
