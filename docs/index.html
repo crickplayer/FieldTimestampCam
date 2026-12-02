@@ -70,7 +70,14 @@
       <li>Tap a button below and choose the board (<i>USB JTAG/serial debug unit</i>, or an Espressif device) in the pop-up.</li>
       <li>If Android asks to open an app for the USB device, tap <b>Cancel</b>, so Chrome can use it.</li>
     </ol>
-    <p class="muted">Board not in the list? Unplug it, hold <b>BOOT</b>, plug it in, then let go of BOOT and try again.</p>
+    <p class="muted">Board not in the list? <b>Unplug</b> it, <b>press and hold BOOT</b>, plug it in <i>while holding</i>, then let go. The screen stays black: that's install mode. (Pressing BOOT after it has started opens Wi-Fi update mode instead.)</p>
+    <label class="muted" for="method">Connection method</label>
+    <select id="method" style="width:100%;margin-top:6px;padding:10px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text)">
+      <option value="auto">Automatic</option>
+      <option value="usb">USB (phone, WebUSB)</option>
+      <option value="serial">Serial port (computer)</option>
+    </select>
+    <p id="methodInfo" class="muted"></p>
   </div>
 
   <div class="card">
@@ -137,16 +144,39 @@ let monitor = null;     // { port, reader }
 let ui = { status: "flashStatus", prog: "prog" };  // card that shows progress
 
 // ---------------------------------------------------------------- helpers
+// On Android, Chrome's built-in serial API only lists Bluetooth ports, so the
+// WebUSB-based polyfill is needed for the C3's USB port. Chrome on big screens
+// (Galaxy Fold, tablets) may use "desktop site" mode, which hides "Android" in
+// the user agent, so also check client hints and touch + Linux.
+function looksLikePhone() {
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) return true;
+  const hints = navigator.userAgentData;
+  if (hints && (hints.mobile || /Android/i.test(hints.platform || ""))) return true;
+  return navigator.maxTouchPoints > 0 && /Linux/i.test(ua) && !/CrOS/i.test(ua);
+}
+function chosenMethod() {
+  const m = $("method").value;
+  if (m !== "auto") return m;
+  if ("usb" in navigator && (looksLikePhone() || !("serial" in navigator))) return "usb";
+  return "serial" in navigator ? "serial" : "none";
+}
 function serialApi() {
-  // On Android, Chrome's built-in serial API only lists Bluetooth ports, so
-  // use the WebUSB-based polyfill there (it handles the C3's USB CDC port).
-  const android = /Android/i.test(navigator.userAgent);
-  if (!android && "serial" in navigator) return navigator.serial;
-  if ("usb" in navigator) return usbSerial;
-  if ("serial" in navigator) return navigator.serial;
+  const m = chosenMethod();
+  if (m === "usb" && "usb" in navigator) return usbSerial;
+  if (m === "serial" && "serial" in navigator) return navigator.serial;
   return null;
 }
-if (!serialApi()) $("unsupported").hidden = false;
+function showMethod() {
+  const m = chosenMethod();
+  $("methodInfo").textContent = m === "usb"
+    ? "Using: USB (WebUSB). Right for phones."
+    : m === "serial" ? "Using: Serial port. Right for computers."
+    : "This browser has no USB access.";
+  $("unsupported").hidden = m !== "none";
+}
+$("method").onchange = showMethod;
+showMethod();
 
 async function pickPort() {
   const api = serialApi();
