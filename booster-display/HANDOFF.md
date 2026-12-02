@@ -1,0 +1,99 @@
+# Handoff: Super Starter (Leagend JS300) battery display
+
+## Goal
+Show the battery info from a Leagend JS300 "Super Starter" (jump-start module installed in the car) on a 1.28" round GC9A01 240x240 SPI screen driven by an ESP32-C3 Super Mini. The data is what the "Super Starter" Android app shows (package `com.dc.js200`). The display must be read-only, with no start/boost or settings commands.
+
+## Current status (2026-12-02)
+- Firmware builds and runs. The serial heartbeat confirmed the board runs.
+- Screen confirmed working **after fixing the wiring**. A screen test showed red/green/blue fills.
+- User is about to flash the main firmware and test at the car.
+- **Not yet tested on the real booster:** BLE connection, the start-up exchange, live data, and whether the booster's SoC gets reset.
+
+## Hardware and wiring (corrected and confirmed)
+Display header order: VCC, GND, SCL, SDA, DC, CS, RST. The user's wire colours are listed in that order.
+
+| Display pin | Wire colour | ESP32-C3 Super Mini |
+|---|---|---|
+| VCC | red | 3.3 |
+| GND | brown | G |
+| SCL (SCK) | blue | GPIO 4 |
+| SDA (MOSI) | green | GPIO 6 |
+| DC | purple | GPIO 3 |
+| CS | orange | GPIO 7 |
+| RST | yellow | GPIO 10 |
+
+The 5V pin is unused. Earlier the power was reversed (5V into display GND) and SCL was on 3.3V, which caused a dark screen with the backlight on. The display survived.
+
+## Code
+- Repo `crickplayer/FieldTimestampCam`, branch `ccr-53854221-789azq`, folder `booster-display/`.
+- `src/main.cpp` is the main firmware. `platformio.ini` uses espressif32@6.9.0, board `esp32-c3-devkitm-1`, NimBLE-Arduino 2.5.2, Adafruit GC9A01A 1.2.0, and Adafruit GFX 1.13.0.
+- `firmware/booster-display-esp32c3-merged.bin` is the flashable image at offset 0x0.
+- `firmware/display-test-esp32c3-merged.bin` plus `test/display-test/` is a screen test (hardware SPI versus software SPI colour fills).
+- `README.md` has wiring, flashing steps, settings and protocol notes.
+
+### Build settings that matter
+- **Flash mode must be DIO, 40 MHz** (`board_build.flash_mode = dio`, `f_flash = 40000000L`). The default QIO build flashed fine but never started on this board.
+- The display SPI runs at 16 MHz (`tft.begin(16000000)`).
+- Native USB serial: `ARDUINO_USB_MODE=1`, `ARDUINO_USB_CDC_ON_BOOT=1`, 115200 baud. An `[alive]` line prints every 5 seconds.
+- Merge command used: `esptool.py --chip esp32c3 merge_bin -o firmware/booster-display-esp32c3-merged.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin`
+- How the user flashes: https://espressif.github.io/esptool-js/ (Program section, Flash Address 0x0, then unplug and replug USB). They view the log in the Console section of the same page.
+
+## Protocol (recovered from the APK with androguard)
+- BLE service `FFF0`. Write to `FFF3` (write without response). Notifications on `FFF4`. The app requests MTU 247 and connects over LE.
+- Scan: the app filters by service FFF0 and the name "Super Starter" or "JS200". The booster MAC seen earlier was `3c:ab:72:4e:7e:3d`.
+- Encryption is AES-128 with key bytes `6c656167656e64fffe30313030303040` ("leagend" FF FE "010000@").
+  - Each 16-byte block is encrypted separately (CBC with a zero IV per block, which equals ECB).
+  - Commands are zero padded to 16 bytes.
+  - Verified: `D15507` padded encrypts to `586d7b2377c6924dcd750acb29f5bf8d`.
+- App start-up sequence (class `mh`, handler `T`):
+  - Wait 500 ms, send `D1550101` (version). The reply is `D15501`: firmware = byte3 + byte4/10, byte5 = verified flag, byte6 = battery type.
+  - If byte5 == 00, the app sends `D15502` 00 01. That's the "genuine" answer, with 01 meaning a non-Chinese UI.
+  - Then, in order:
+    - clock `D15509`+unix time
+    - battery type `D15508`xx (also `D15525` with an SoC voltage table)
+    - history `D15505` and `D1550A`
+    - start count `D15504`
+    - live data `D15507`
+- Live reply: first `D15507FF` (acknowledgement), then `D15507` frames of 34 bytes (3 blocks). Byte layout:
+  - 5 = car status: 0 normal, 1 low, 2 charging; -1 if flags & 0x40 (not connected); 3 if byte24 == 01 (engine on)
+  - 6 = car %, 7–8 = car V×100
+  - 9 = temperature sign (1 = negative), 10 = starter °C
+  - 11 = starter status: 0 idle, 1 discharging, 2 charging
+  - 12 = starter %, 13–14 = starter V×100
+  - 15 = flags: 0x40 battery not connected, 0x20 low-temp protection, 0x10 over-temp, 0x04 starter on, 0x01 starter fault
+  - 30–31 = starter full V×100
+  - Sample capture: 12.63 V / 81 % car, 14.81 V / 98 % starter, 36 °C.
+- Advertisement: manufacturer-data AD of length 0x11 or 0x12, carrying 16 encrypted bytes. Decrypted:
+  - 0–5 = MAC (used to validate the packet)
+  - 6–7 = car V×100
+  - 8 = car %, 9 = car status
+  - 11–12 = last crank voltage
+  - 13 = crank state
+  - This lets the display show car data without connecting.
+
+## What the firmware does
+- Active scan. Matches the booster by name, FFF0 service or valid encrypted advert data. Optional `PINNED_MAC` setting.
+- Connects (timeout 10000 **ms**), subscribes to FFF4, then sends:
+  - `D1550101`
+  - `D15504`
+  - `D15507`, repeated if data stalls
+- Sends `D155020001` ("genuine") **only as a fallback**, if the booster asked and no live data arrives after 3 requests. The log says whether it was needed.
+- **Never sends** clock, battery type, SoC table, history, firmware-update or start commands.
+- Shows broadcast car data while not connected.
+- `CONNECT_FOR_LIVE = false` gives broadcast-only mode. The phone app keeps working, but only car data is shown.
+- Retries with backoff of 5 s, then 15 s, then 60 s.
+
+## Why the old Schematik firmware failed
+It called `setConnectTimeout(5)`. In NimBLE-Arduino 2.x that value is in milliseconds, so every connect attempt timed out after 5 ms. It also used a hard-coded MAC with a passive scan, and skipped the version/genuine start-up messages.
+
+## User concerns and findings
+- **Serial-number prompt:** the "Serial No" is the booster's MAC, stored in the phone app's own device list (`ge` / `Battery_Info_Table`). The app asks for it only when the booster isn't in that list: new phone, reinstall, or the device was deleted in the app. The booster can't trigger it, and the ESP32 can't change it.
+- **SoC reset (2-hour relearn):** most likely caused by the settings the app writes on every connect (clock, battery type, SoC table). A newly added device starts from app defaults. This is an inference; the booster's own firmware wasn't available. This firmware sends none of those settings.
+- **Single connection:** while the ESP32 is connected, the phone app can't connect.
+
+## Next steps
+1. User flashes the main firmware and tests at the car with the phone's Bluetooth off. Collect the console log (`[scan]`, `[ble]`, `[tx]`, `[rx]`, `[proto]`, `[alive]`).
+2. Confirm that live data arrives, and whether the "genuine" fallback was needed.
+3. Confirm the SoC and serial number are unaffected: note the app SoC before, run the display, then check the app.
+4. If byte meanings look off against the app's screens, adjust `parseLive` and `decodeAdvert`.
+5. Possible extras: OBD2 via a Vgate iCar Pro WiFi adapter (the user owns one, but booster data is the priority), and an enclosure.
