@@ -143,7 +143,18 @@ It called `setConnectTimeout(5)`. In NimBLE-Arduino 2.x that value is in millise
 4. If byte meanings look off against the app's screens, adjust `parseLive` and `decodeAdvert`.
 5. Possible extras: OBD2 via a Vgate iCar Pro WiFi adapter (the user owns one, but booster data is the priority), and an enclosure.
 
-## Later: update straight from the Galaxy Z Fold 7 over USB-C (user request)
-- Goal: plug the ESP32 into the Fold with a USB-C cable and flash it from the phone, without a laptop or Wi-Fi.
-- To check: whether Chrome on Android can use the board's native USB-JTAG/serial port (esptool-js needs Web Serial or WebUSB). If it can't, consider an Android app with USB-OTG serial flashing, or a native app (option B in HANDOFF-OTA-compatibility.md).
-- The MERGED-USB-0x0 file stays the file for this path.
+## Phone USB flasher (done, needs a real-device test)
+- `docs/index.html` is a flasher page for Chrome on Android:
+  - install the latest firmware or a file from the phone over USB-C (MERGED-USB at 0x0 only; WIFI-PAGE-ONLY is refused)
+  - live serial log with copy/save
+  - restart board, erase flash
+- Libraries are stored in `docs/vendor/`:
+  - esptool-js 0.7.1 (`bundle.js`)
+  - web-serial-polyfill 1.0.15 (WebUSB; used on Android because Chrome's Web Serial there only lists Bluetooth ports)
+- Firmware for the page is in `docs/firmware/` with `manifest.json`, written by `booster-display/tools/release.sh`.
+  - Run that script for every release (bump FW_VERSION in `src/ota.h` first). It also checks the app fits the 1.25 MB slot.
+- Hosting: GitHub Pages, branch `ccr-53854221-789azq`, folder `/docs`, at https://crickplayer.github.io/FieldTimestampCam/.
+  - The user has to turn Pages on in the repo settings; the session proxy can't call the Pages API.
+- Tested in headless Chromium with an Android user agent:
+  - modules load, the manifest loads, the WIFI file is refused, a merged file reaches the WebUSB picker
+- **Not yet tested with the real board on the Fold.**

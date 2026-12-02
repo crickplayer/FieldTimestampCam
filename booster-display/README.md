@@ -38,6 +38,17 @@ Release files are in `firmware/`. **Each file goes to one place only:**
 | `booster-display-vX.Y.Z-esp32c3-MERGED-USB-0x0.bin` | USB only: esptool-js at address **0x0** |
 | `booster-display-vX.Y.Z-esp32c3-WIFI-PAGE-ONLY.bin` | Wi-Fi only: the upload page at **192.168.4.1**. **Never** flash at 0x0. |
 
+### From the phone over USB-C (no laptop)
+Open the flasher page in **Chrome on the phone**: <https://crickplayer.github.io/FieldTimestampCam/>
+(GitHub Pages, served from `docs/` in this repo). Plug the board in with a USB-C data cable, then:
+* **Install latest over USB** downloads the newest MERGED-USB file and flashes it at 0x0.
+* **Install a file from this phone** flashes a MERGED-USB file you downloaded. It refuses WIFI-PAGE-ONLY files.
+* **Live log** shows the board's serial output. **Copy log** or **Save log** to share it.
+* **Recovery → Erase the whole flash** if the board won't start after a wrong file.
+
+Chrome's own serial-port feature on Android only lists Bluetooth ports, so the page uses Google's
+web-serial-polyfill (WebUSB) on Android. It's stored with the page in `docs/vendor/`, together with esptool-js 0.7.1.
+
 ### Over Wi-Fi (normal way, from v1.2.0 on)
 1. Hold **BOOT** on the board for 1 second. The screen shows **UPDATE MODE**, a Wi-Fi name
    `Booster-XXXX` and an 8-digit password.
