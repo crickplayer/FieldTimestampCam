@@ -9,6 +9,7 @@
 //   * App start-up sequence (read-only parts reproduced here):
 //       D1 55 01 01  -> version reply  D1 55 01 ...
 //       D1 55 02 00 01 -> "genuine" reply, only if version byte 5 == 00
+//                         (this firmware: only as a fallback, see below)
 //       D1 55 04     -> starter start-count reply D1 55 04 ...
 //       D1 55 07     -> live data: D1 55 07 FF (ack) then D1 55 07 <data>
 //   * The booster also advertises 16 encrypted bytes of manufacturer data
@@ -36,7 +37,9 @@ static const char *PINNED_MAC = "";
 // false = listen to broadcasts only (car battery only, phone app unaffected).
 static const bool CONNECT_FOR_LIVE = true;
 
-// Reply "genuine" when the booster asks (the app always does this).
+// The app answers "genuine" (D1 55 02 00 01) whenever the booster's version
+// reply has byte 5 == 00. This firmware first tries WITHOUT it and only sends
+// it if the booster then refuses to stream live data. Set false to never send.
 static const bool SEND_GENUINE_REPLY = true;
 
 // Display wiring (unchanged from the Schematik build)
@@ -114,6 +117,9 @@ static uint32_t nextConnectAt = 0;
 static uint32_t lastLiveRequest = 0;
 static int failedConnects = 0;
 static float fwVersion = 0;
+static bool boosterAsksGenuine = false;  // version reply byte 5 == 00
+static bool genuineSent = false;
+static int liveRequestsNoData = 0;
 static String statusLine = "Searching...";
 
 // ----------------------------------------------------------------------------
@@ -179,7 +185,7 @@ static bool decodeAdvert(const NimBLEAdvertisedDevice *dev) {
         a.at = millis();
         a.carPct = plain[8];
         a.carStatus = plain[9];
-        a.carCentiV = (plain[11] << 8) | plain[12];
+        a.carCentiV = (plain[6] << 8) | plain[7];  // 11-12 = last crank voltage
         a.rssi = dev->getRSSI();
         if (a.carPct <= 100 && a.carCentiV < 2000) {
           portENTER_CRITICAL(&mux);
@@ -311,6 +317,9 @@ static bool connectBooster() {
   }
   Serial.printf("[ble] ready, MTU %u\n", client->getMTU());
   xQueueReset(rxQueue);
+  boosterAsksGenuine = false;
+  genuineSent = false;
+  liveRequestsNoData = 0;
   linkState = HANDSHAKE;
   hs = HS_START;
   hsDeadline = millis() + 500;  // app waits 500 ms before the first command
@@ -325,6 +334,7 @@ static void requestLive() {
   static const uint8_t cmd[] = {0xD1, 0x55, 0x07};
   sendCmd(cmd, sizeof(cmd));
   lastLiveRequest = millis();
+  liveRequestsNoData++;
   hs = HS_LIVE_REQ;
   hsDeadline = millis() + 3000;
 }
@@ -338,14 +348,15 @@ static void advanceHandshake() {
       hsDeadline = millis() + 2500;
       break;
     }
-    case HS_VERSION:  // no version reply: carry on anyway
-    case HS_GENUINE: {
+    case HS_VERSION: {  // version reply received or timed out
+
       static const uint8_t cmd[] = {0xD1, 0x55, 0x04};  // starter start count
       sendCmd(cmd, sizeof(cmd));
       hs = HS_STARTS;
       hsDeadline = millis() + 2000;
       break;
     }
+    case HS_GENUINE:
     case HS_STARTS:
     case HS_LIVE_REQ:
       requestLive();
@@ -396,17 +407,8 @@ static void handlePacket(const RxPacket &pkt) {
       fwVersion = plain[3] + plain[4] / 10.0f;
       Serial.printf("[proto] firmware %.1f, verified flag %02X, battery type %u\n",
                     fwVersion, plain[5], plain[6]);
-      if (hs == HS_VERSION) {
-        if (plain[5] == 0x00 && SEND_GENUINE_REPLY) {
-          // Same as the app: D1 55 02 00 (genuine) 01 (non-Chinese UI)
-          static const uint8_t cmd[] = {0xD1, 0x55, 0x02, 0x00, 0x01};
-          sendCmd(cmd, sizeof(cmd));
-          hs = HS_GENUINE;
-          hsDeadline = millis() + 2000;
-        } else {
-          advanceHandshake();
-        }
-      }
+      boosterAsksGenuine = plain[5] == 0x00;
+      if (hs == HS_VERSION) advanceHandshake();
       break;
     case 0x02:
       Serial.printf("[proto] genuine reply result %02X\n", plain[3]);
@@ -424,6 +426,11 @@ static void handlePacket(const RxPacket &pkt) {
         hs = HS_DONE;
       } else if (n >= 32) {
         parseLive(plain);
+        if (liveRequestsNoData) {
+          Serial.printf("[proto] live data flowing (genuine reply %s)\n",
+                        genuineSent ? "WAS needed" : "not needed");
+        }
+        liveRequestsNoData = 0;
         hs = HS_DONE;
         linkState = LIVE;
       }
@@ -686,6 +693,16 @@ void loop() {
 
     case HANDSHAKE:
       if (!connected) break;
+      if ((hs == HS_LIVE_REQ || hs == HS_DONE) && liveRequestsNoData >= 3 &&
+          boosterAsksGenuine && SEND_GENUINE_REPLY && !genuineSent) {
+        // Booster won't stream without it: answer like the app does.
+        static const uint8_t cmd[] = {0xD1, 0x55, 0x02, 0x00, 0x01};
+        Serial.println("[proto] no live data, sending the app's genuine reply");
+        sendCmd(cmd, sizeof(cmd));
+        genuineSent = true;
+        hs = HS_GENUINE;
+        hsDeadline = now + 2000;
+      }
       if ((int32_t)(now - hsDeadline) >= 0) advanceHandshake();
       if (hs == HS_DONE && now - lastLiveRequest > 6000) requestLive();
       break;
