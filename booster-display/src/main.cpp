@@ -741,7 +741,7 @@ void loop() {
   static uint32_t lastBeat = 0;
   if (now - lastBeat > 5000) {
     lastBeat = now;
-    Serial.printf("[alive] %lus status='%s' booster_seen=%s screen=ok\n",
+    Serial.printf("[alive] %lus status='%s' booster_seen=%s\n",
                   (unsigned long)(now / 1000), statusLine.c_str(),
                   targetSeen ? "yes" : "no");
   }
