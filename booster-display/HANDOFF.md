@@ -3,6 +3,18 @@
 ## Goal
 Show the battery info from a Leagend JS300 "Super Starter" (jump-start module installed in the car) on a 1.28" round GC9A01 240x240 SPI screen driven by an ESP32-C3 Super Mini. The data is what the "Super Starter" Android app shows (package `com.dc.js200`). The display must be read-only, with no start/boost or settings commands.
 
+## Wi-Fi updates (OTA), from v1.2.0
+- **Every build must stay OTA-compatible.** Follow `HANDOFF-OTA-compatibility.md` (the user's rules from the v1.1.0 OTA session).
+- `src/ota.h` / `src/ota.cpp` contain the updater (written in this repo, because the v1.1.0 code was never pushed):
+  - Hold BOOT (GPIO 9) for 1 s: Wi-Fi AP `Booster-XXXX` with an 8-digit password on screen, upload page at `192.168.4.1`.
+  - The page refuses images without the app marker `0xABCD5432` at byte 32, so the MERGED file is rejected.
+  - `verifyRollbackLater()` returns true. The firmware calls `esp_ota_mark_app_valid_cancel_rollback()` after 20 s. The bootloader has rollback enabled.
+- Partitions: default.csv (nvs, otadata, app0 and app1 of 1280K each, spiffs, coredump). Don't change them.
+- v1.2.0 app size: 1,016,460 bytes, 77.5 % of the 1.25 MB slot.
+- Release files: `firmware/booster-display-v1.2.0-esp32c3-MERGED-USB-0x0.bin` and `...-WIFI-PAGE-ONLY.bin`.
+- Bump `FW_VERSION` in `src/ota.h` for every release.
+- Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
+
 ## Field test 1 (in the car)
 - Broadcast decoding confirmed: the screen showed car 13.25 V / 82 % / NORMAL from adverts.
 - The connection attempt failed (status showed "Retry in 5s"); cause unknown, no serial log yet.
@@ -38,7 +50,7 @@ The 5V pin is unused. Earlier the power was reversed (5V into display GND) and S
 ## Code
 - Repo `crickplayer/FieldTimestampCam`, branch `ccr-53854221-789azq`, folder `booster-display/`.
 - `src/main.cpp` is the main firmware. `platformio.ini` uses espressif32@6.9.0, board `esp32-c3-devkitm-1`, NimBLE-Arduino 2.5.2, Adafruit GC9A01A 1.2.0, and Adafruit GFX 1.13.0.
-- `firmware/booster-display-esp32c3-merged.bin` is the flashable image at offset 0x0.
+- `firmware/booster-display-vX.Y.Z-esp32c3-MERGED-USB-0x0.bin` (USB at 0x0) and `...-WIFI-PAGE-ONLY.bin` (the Wi-Fi upload page only).
 - `firmware/display-test-esp32c3-merged.bin` plus `test/display-test/` is a screen test (hardware SPI versus software SPI colour fills).
 - `README.md` has wiring, flashing steps, settings and protocol notes.
 

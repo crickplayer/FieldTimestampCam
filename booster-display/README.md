@@ -23,22 +23,44 @@ battery-type or history commands.
 | CS | GPIO 7 |
 | DC | GPIO 3 |
 | RST / RES | GPIO 10 |
+
+The BOOT button (GPIO 9) enters Wi-Fi update mode, so leave GPIO 9 unconnected.
 | BL / BLK (if present) | 3V3 |
 
 Power the Super Mini from a 5 V USB car adapter on its USB-C port.
 
 ## Flashing
 
-### Option A: from a browser (Windows PC, or Android with Chrome and USB-OTG)
-1. Open <https://espressif.github.io/esptool-js/> in Chrome or Edge.
-2. Plug the Super Mini in with a **data** USB-C cable. Click **Connect** and choose the
-   USB JTAG/serial port.
-   If it doesn't show up, hold **BOOT**, tap **RESET**, then release **BOOT**.
-3. Set Flash Address **0x0** and select `firmware/booster-display-esp32c3-merged.bin`.
-4. Click **Program**. When it finishes, press **RESET**.
+Release files are in `firmware/`. **Each file goes to one place only:**
 
-### Option B: PlatformIO (VS Code)
-Open this folder and click **Upload**. To watch the log, click **Monitor** (115200 baud).
+| File | Where it goes |
+|---|---|
+| `booster-display-vX.Y.Z-esp32c3-MERGED-USB-0x0.bin` | USB only: esptool-js at address **0x0** |
+| `booster-display-vX.Y.Z-esp32c3-WIFI-PAGE-ONLY.bin` | Wi-Fi only: the upload page at **192.168.4.1**. **Never** flash at 0x0. |
+
+### Over Wi-Fi (normal way, from v1.2.0 on)
+1. Hold **BOOT** on the board for 1 second. The screen shows **UPDATE MODE**, a Wi-Fi name
+   `Booster-XXXX` and an 8-digit password.
+2. On the phone, join that Wi-Fi network with that password.
+3. Open **http://192.168.4.1**, choose the `WIFI-PAGE-ONLY.bin` file and tap **Upload and install**.
+4. The board installs it into the other app slot and reboots. The bottom of the screen shows
+   the new version and slot (for example `v1.2.0 app1`).
+5. Leave it running for **more than 20 seconds**. Only then does the new firmware mark itself good.
+   If it crashes before that, the board goes back to the previous firmware by itself.
+
+To leave update mode without updating, hold BOOT for 1 second again, or wait 10 minutes.
+The page refuses the MERGED-USB file.
+
+### Over USB (first install, or recovery)
+1. Open <https://espressif.github.io/esptool-js/> in Chrome or Edge. Connect with a **data** USB-C cable.
+   If the board isn't found, hold **BOOT**, tap **RESET**, then release **BOOT**.
+2. Set Flash Address **0x0** and select the `MERGED-USB-0x0.bin` file. Click **Program**.
+3. Unplug and replug USB.
+
+If the screen goes black after a wrong file at 0x0: click **Erase Flash**, then flash the MERGED-USB file at 0x0.
+
+### PlatformIO (VS Code)
+Open this folder and click **Upload**. Keep `platformio.ini` as it is (DIO flash, default two-slot partitions).
 
 ## First run
 1. Close the Super Starter phone app, or turn the phone's Bluetooth off.

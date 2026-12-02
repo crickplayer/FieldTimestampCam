@@ -24,6 +24,7 @@
 #include <Adafruit_GC9A01A.h>
 #include <NimBLEDevice.h>
 #include "mbedtls/aes.h"
+#include "ota.h"  // Wi-Fi update: keep in every build
 
 // ----------------------------------------------------------------------------
 // User settings
@@ -213,7 +214,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
     if (!hasData && !looks) return;
 
     if (!targetSeen) {
-      Serial.printf("[scan] booster found: %s name='%s' rssi=%d data=%s\n",
+      Serial.printf("[scan] booster found: %s name='%s' rssi=%d data=%s\r\n",
                     addr.c_str(), dev->getName().c_str(), dev->getRSSI(),
                     hasData ? "yes" : "no");
     }
@@ -247,11 +248,11 @@ static void onNotify(NimBLERemoteCharacteristic *, uint8_t *data, size_t len, bo
 
 class ClientCallbacks : public NimBLEClientCallbacks {
   void onConnect(NimBLEClient *c) override {
-    Serial.printf("[ble] connected to %s\n", c->getPeerAddress().toString().c_str());
+    Serial.printf("[ble] connected to %s\r\n", c->getPeerAddress().toString().c_str());
   }
   void onDisconnect(NimBLEClient *, int reason) override {
     lastDisconnectReason = reason;
-    Serial.printf("[ble] disconnected, reason %d (0x%X)\n", reason, reason);
+    Serial.printf("[ble] disconnected, reason %d (0x%X)\r\n", reason, reason);
   }
 } clientCallbacks;
 
@@ -261,7 +262,7 @@ static bool sendCmd(const uint8_t *cmd, size_t len) {
   memcpy(padded, cmd, len);
   aesBlock(padded, enc, true);
   bool ok = writeChr->writeValue(enc, 16, false);
-  Serial.printf("[tx] %s -> %s\n", toHex(cmd, len).c_str(), ok ? "ok" : "FAILED");
+  Serial.printf("[tx] %s -> %s\r\n", toHex(cmd, len).c_str(), ok ? "ok" : "FAILED");
   return ok;
 }
 
@@ -290,11 +291,11 @@ static bool connectBooster() {
     client->setConnectionParams(12, 24, 0, 400);
   }
 
-  Serial.printf("[ble] connecting to %s (type %d)\n", addr.toString().c_str(),
+  Serial.printf("[ble] connecting to %s (type %d)\r\n", addr.toString().c_str(),
                 addr.getType());
   if (!client->connect(addr, true, false, true)) {
     int err = client->getLastError();
-    Serial.printf("[ble] connect failed, error %d\n", err);
+    Serial.printf("[ble] connect failed, error %d\r\n", err);
     lastError = "connect err " + String(err);
     return false;
   }
@@ -322,7 +323,7 @@ static bool connectBooster() {
     writeChr = nullptr;
     return false;
   }
-  Serial.printf("[ble] ready, MTU %u\n", client->getMTU());
+  Serial.printf("[ble] ready, MTU %u\r\n", client->getMTU());
   xQueueReset(rxQueue);
   boosterAsksGenuine = false;
   genuineSent = false;
@@ -397,32 +398,32 @@ static void handlePacket(const RxPacket &pkt) {
   uint8_t plain[64] = {0};
   size_t n = decryptPacket(pkt.data, pkt.len, plain);
   if (n < 16) {
-    Serial.printf("[rx] short packet (%u bytes): %s\n", pkt.len,
+    Serial.printf("[rx] short packet (%u bytes): %s\r\n", pkt.len,
                   toHex(pkt.data, pkt.len).c_str());
     return;
   }
   if (plain[0] != 0xD1 || plain[1] != 0x55) {
-    Serial.printf("[rx] unknown: %s\n", toHex(plain, n).c_str());
+    Serial.printf("[rx] unknown: %s\r\n", toHex(plain, n).c_str());
     return;
   }
   uint8_t type = plain[2];
   if (type != 0x07 || plain[3] == 0xFF)
-    Serial.printf("[rx] %s\n", toHex(plain, n).c_str());
+    Serial.printf("[rx] %s\r\n", toHex(plain, n).c_str());
 
   switch (type) {
     case 0x01:  // version
       fwVersion = plain[3] + plain[4] / 10.0f;
-      Serial.printf("[proto] firmware %.1f, verified flag %02X, battery type %u\n",
+      Serial.printf("[proto] firmware %.1f, verified flag %02X, battery type %u\r\n",
                     fwVersion, plain[5], plain[6]);
       boosterAsksGenuine = plain[5] == 0x00;
       if (hs == HS_VERSION) advanceHandshake();
       break;
     case 0x02:
-      Serial.printf("[proto] genuine reply result %02X\n", plain[3]);
+      Serial.printf("[proto] genuine reply result %02X\r\n", plain[3]);
       if (hs == HS_GENUINE) advanceHandshake();
       break;
     case 0x04:
-      Serial.printf("[proto] starter start count %lu\n",
+      Serial.printf("[proto] starter start count %lu\r\n",
                     (unsigned long)((plain[3] << 24) | (plain[4] << 16) |
                                     (plain[5] << 8) | plain[6]));
       if (hs == HS_STARTS) advanceHandshake();
@@ -434,7 +435,7 @@ static void handlePacket(const RxPacket &pkt) {
       } else if (n >= 32) {
         parseLive(plain);
         if (liveRequestsNoData) {
-          Serial.printf("[proto] live data flowing (genuine reply %s)\n",
+          Serial.printf("[proto] live data flowing (genuine reply %s)\r\n",
                         genuineSent ? "WAS needed" : "not needed");
         }
         liveRequestsNoData = 0;
@@ -546,6 +547,7 @@ static void drawStatic() {
   textCentered("VOLTS", 174, 104, 1, C_LABEL, 0);
   drawGauge(true, 0, C_DIM);
   drawGauge(false, 0, C_DIM);
+  textCentered(String("v") + FW_VERSION + " " + otaSlotName(), 120, 226, 1, C_DIM, 0);
 }
 
 struct Shown {
@@ -652,6 +654,7 @@ void setup() {
   // Give a USB serial console up to 3 s to attach so the boot lines are seen.
   for (uint32_t t0 = millis(); !Serial && millis() - t0 < 3000;) delay(10);
   Serial.println("\nSuper Starter display starting");
+  otaSetup();
 
   rxQueue = xQueueCreate(16, sizeof(RxPacket));
 
@@ -667,7 +670,7 @@ void setup() {
   uint8_t out[16];
   aesBlock(sample, out, false);
   bool ok = out[0] == 0xD1 && out[1] == 0x55 && out[2] == 0x07 && out[6] == 81;
-  Serial.printf("Decoder self-test: %s (%s)\n", ok ? "PASS" : "FAIL",
+  Serial.printf("Decoder self-test: %s (%s)\r\n", ok ? "PASS" : "FAIL",
                 toHex(out, 16).c_str());
 
   NimBLEDevice::init("BoosterDisplay");
@@ -676,6 +679,13 @@ void setup() {
 }
 
 void loop() {
+  // Wi-Fi update handling and the 20 s rollback confirmation come first.
+  otaLoop();
+  if (otaActive()) {
+    delay(2);
+    return;
+  }
+
   uint32_t now = millis();
 
   RxPacket pkt;
@@ -749,7 +759,7 @@ void loop() {
 
   if (linkState == HANDSHAKE || linkState == LIVE) {
     if (!connected) {
-      Serial.printf("[ble] link lost (reason %d)\n", lastDisconnectReason);
+      Serial.printf("[ble] link lost (reason %d)\r\n", lastDisconnectReason);
       writeChr = nullptr;
       linkState = BACKOFF;
       nextConnectAt = now + 5000;
@@ -764,8 +774,8 @@ void loop() {
   static uint32_t lastBeat = 0;
   if (now - lastBeat > 5000) {
     lastBeat = now;
-    Serial.printf("[alive] %lus status='%s' booster_seen=%s\n",
-                  (unsigned long)(now / 1000), statusLine.c_str(),
+    Serial.printf("[alive] v%s %s %lus status='%s' booster_seen=%s\r\n",
+                  FW_VERSION, otaSlotName(), (unsigned long)(now / 1000), statusLine.c_str(),
                   targetSeen ? "yes" : "no");
   }
 
