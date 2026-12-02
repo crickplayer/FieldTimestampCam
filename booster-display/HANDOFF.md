@@ -10,10 +10,19 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
   - The page refuses images without the app marker `0xABCD5432` at byte 32, so the MERGED file is rejected.
   - `verifyRollbackLater()` returns true. The firmware calls `esp_ota_mark_app_valid_cancel_rollback()` after 20 s. The bootloader has rollback enabled.
 - Partitions: default.csv (nvs, otadata, app0 and app1 of 1280K each, spiffs, coredump). Don't change them.
-- v1.2.0 app size: 1,016,460 bytes, 77.5 % of the 1.25 MB slot.
+- v1.2.0 app size: 1,016,460 bytes, 77.5 % of the 1.25 MB slot. v1.2.1: 1,017,556 bytes, 77.6 %.
 - Release files: `firmware/booster-display-v1.2.0-esp32c3-MERGED-USB-0x0.bin` and `...-WIFI-PAGE-ONLY.bin`.
 - Bump `FW_VERSION` in `src/ota.h` for every release.
 - Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
+
+## v1.2.1: update mode kept dropping
+- Symptom: the UPDATE MODE screen vanished after the phone's first failed join attempt, meaning the board restarted. The phone also dropped the AP because it has no internet (Samsung "Switch to mobile data"); the workaround is to turn mobile data off.
+- Suspected cause (not confirmed): Super Mini brownout or instability at full Wi-Fi TX power.
+- Fixes:
+  - `WiFi.setTxPower(WIFI_POWER_8_5dBm)`
+  - RTC_NOINIT state, so an unexpected reset (brownout, crash or watchdog) goes back into update mode with the same password, at most 3 times; planned restarts clear it
+  - the reset reason is shown on the update screen and next to the version (e.g. `v1.2.1 app0 brownout`)
+- App size 1,017,556 bytes (77.6 %).
 
 ## Field test 1 (in the car)
 - Broadcast decoding confirmed: the screen showed car 13.25 V / 82 % / NORMAL from adverts.

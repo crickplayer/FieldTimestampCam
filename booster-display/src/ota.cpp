@@ -6,6 +6,7 @@
 #include <NimBLEDevice.h>
 #include <Adafruit_GC9A01A.h>
 #include "esp_ota_ops.h"
+#include "esp_system.h"
 
 extern Adafruit_GC9A01A tft;
 
@@ -25,6 +26,34 @@ static uint32_t bootDownAt = 0;
 static uint32_t activeSince = 0;
 static WebServer *server = nullptr;
 static String apName, apPass;
+
+// Survives brownout, crash and watchdog resets (not power-on): lets the board
+// go straight back into update mode with the same password after a restart.
+static const uint32_t RTC_MAGIC = 0xB0057E12;
+RTC_NOINIT_ATTR static uint32_t rtcMagic;
+RTC_NOINIT_ATTR static uint32_t rtcTries;
+RTC_NOINIT_ATTR static char rtcPass[9];
+static bool resumeUpdateMode = false;
+static esp_reset_reason_t bootReason = ESP_RST_UNKNOWN;
+
+static void clearResume() { rtcMagic = 0; rtcTries = 0; }
+
+static void restartClean() {  // planned restart: don't resume update mode
+  clearResume();
+  delay(50);
+  ESP.restart();
+}
+
+const char *otaResetReason() {
+  switch (bootReason) {
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "watchdog";
+    default: return "";
+  }
+}
 
 static bool uploadOk = false;
 static bool headerChecked = false;
@@ -59,6 +88,8 @@ static void drawUpdateScreen() {
   center("192.168.4.1", 156, 2, 0x2E7F);
   center(String("v") + FW_VERSION + " " + otaSlotName(), 186, 1, 0x9CF3);
   center("Hold BOOT 1s to exit", 200, 1, 0x9CF3);
+  if (strlen(otaResetReason()))
+    center(String("restarted: ") + otaResetReason(), 212, 1, 0xF8A2);
 }
 
 static void drawProgress(const String &msg, int pct, uint16_t col) {
@@ -113,7 +144,7 @@ static void handleUpdateDone() {
     drawProgress("Installed - rebooting", 100, 0x07E8);
     Serial.println("[ota] update OK, rebooting");
     delay(800);
-    ESP.restart();
+    restartClean();
   } else {
     server->send(400, "text/plain", "Update FAILED: " + uploadErr);
     drawProgress("FAILED: " + uploadErr.substring(0, 24), -1, 0xF8A2);
@@ -196,12 +227,23 @@ static void enterUpdateMode() {
   snprintf(name, sizeof(name), "Booster-%02X%02X", (uint8_t)(mac >> 32),
            (uint8_t)(mac >> 40));
   apName = name;
-  char pass[9];
-  snprintf(pass, sizeof(pass), "%08lu", (unsigned long)(esp_random() % 100000000UL));
-  apPass = pass;
+  if (resumeUpdateMode && rtcPass[8] == 0 && strlen(rtcPass) == 8) {
+    apPass = rtcPass;  // same password as before the restart
+  } else {
+    char pass[9];
+    snprintf(pass, sizeof(pass), "%08lu", (unsigned long)(esp_random() % 100000000UL));
+    apPass = pass;
+    memcpy(rtcPass, pass, 9);
+    rtcTries = 0;
+  }
+  rtcMagic = RTC_MAGIC;
+  resumeUpdateMode = false;
 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(apName.c_str(), apPass.c_str());
+  // Super Mini boards brown out / misbehave at full TX power: 8.5 dBm is plenty
+  // for a phone next to the board.
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
   Serial.printf("[ota] AP %s password %s ip %s\r\n", apName.c_str(), apPass.c_str(),
                 WiFi.softAPIP().toString().c_str());
 
@@ -217,6 +259,20 @@ static void enterUpdateMode() {
 // ------------------------------------------------------------ public api ----
 void otaSetup() {
   pinMode(PIN_BOOT, INPUT_PULLUP);
+  bootReason = esp_reset_reason();
+  Serial.printf("[ota] reset reason %d %s\r\n", (int)bootReason, otaResetReason());
+  if (bootReason == ESP_RST_POWERON || bootReason == ESP_RST_UNKNOWN ||
+      bootReason == ESP_RST_SW || rtcMagic != RTC_MAGIC) {
+    clearResume();
+  } else if (rtcTries < 3) {
+    rtcTries++;
+    resumeUpdateMode = true;  // unexpected restart while in update mode
+    Serial.printf("[ota] resuming update mode after %s (try %lu)\r\n",
+                  otaResetReason(), (unsigned long)rtcTries);
+  } else {
+    Serial.println("[ota] too many restarts in update mode, giving up");
+    clearResume();
+  }
   // If BOOT is held through reset, wait for release so it doesn't trigger.
   waitRelease = digitalRead(PIN_BOOT) == LOW;
   Serial.printf("[ota] firmware v%s running from %s\r\n", FW_VERSION, otaSlotName());
@@ -254,16 +310,18 @@ void otaLoop() {
         enterUpdateMode();
       } else {
         Serial.println("[ota] leaving update mode");
-        ESP.restart();
+        restartClean();
       }
     }
   }
+
+  if (resumeUpdateMode && !active) enterUpdateMode();
 
   if (active) {
     server->handleClient();
     if (now - activeSince > UPDATE_MODE_TIMEOUT_MS && Update.progress() == 0) {
       Serial.println("[ota] update mode timed out, rebooting");
-      ESP.restart();
+      restartClean();
     }
   }
 }

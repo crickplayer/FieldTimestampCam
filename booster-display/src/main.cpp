@@ -547,7 +547,9 @@ static void drawStatic() {
   textCentered("VOLTS", 174, 104, 1, C_LABEL, 0);
   drawGauge(true, 0, C_DIM);
   drawGauge(false, 0, C_DIM);
-  textCentered(String("v") + FW_VERSION + " " + otaSlotName(), 120, 226, 1, C_DIM, 0);
+  String ver = String("v") + FW_VERSION + " " + otaSlotName();
+  if (strlen(otaResetReason())) ver += String(" ") + otaResetReason();
+  textCentered(ver, 120, 226, 1, strlen(otaResetReason()) ? C_RED : C_DIM, 0);
 }
 
 struct Shown {

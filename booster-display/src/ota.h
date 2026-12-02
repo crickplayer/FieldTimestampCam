@@ -9,9 +9,10 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "1.2.0"
+#define FW_VERSION "1.2.1"
 
 void otaSetup();             // call at the start of setup()
 void otaLoop();              // call at the start of every loop()
 bool otaActive();            // true while in update mode (skip normal work)
 const char *otaSlotName();   // running app slot, e.g. "app0"
+const char *otaResetReason(); // "brownout", "crash", "watchdog" or ""
