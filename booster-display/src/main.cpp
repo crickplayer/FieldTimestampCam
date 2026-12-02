@@ -119,6 +119,18 @@ static uint32_t nextConnectAt = 0;
 static uint32_t lastLiveRequest = 0;
 static int failedConnects = 0;
 static String lastError = "";  // shown on screen under the status line
+static int lastErrCode = 0;    // NimBLE error from the last connect attempt
+static String errHistory;      // last three connect error codes, e.g. "13,6,16"
+
+static void noteConnectError(int code) {
+  lastErrCode = code;
+  errHistory = errHistory.length() ? errHistory + "," + String(code) : String(code);
+  // keep only the last three codes
+  int commas = 0;
+  for (char c : errHistory) commas += c == ',';
+  while (commas-- > 2) errHistory = errHistory.substring(errHistory.indexOf(',') + 1);
+  lastError = "conn err " + errHistory;
+}
 static float fwVersion = 0;
 static bool boosterAsksGenuine = false;  // version reply byte 5 == 00
 static bool genuineSent = false;
@@ -273,6 +285,17 @@ static void setStatus(const String &s) {
   }
 }
 
+static void resetBleStack() {
+  Serial.printf("[ble] resetting Bluetooth stack after error %d\r\n", lastErrCode);
+  NimBLEDevice::getScan()->stop();
+  NimBLEDevice::deinit(true);  // drops every connection and the client object
+  client = nullptr;
+  writeChr = nullptr;
+  delay(200);
+  NimBLEDevice::init("BoosterDisplay");
+  NimBLEDevice::setMTU(247);
+}
+
 static bool connectBooster() {
   NimBLEAddress addr;
   portENTER_CRITICAL(&mux);
@@ -296,7 +319,7 @@ static bool connectBooster() {
   if (!client->connect(addr, true, false, true)) {
     int err = client->getLastError();
     Serial.printf("[ble] connect failed, error %d\r\n", err);
-    lastError = "connect err " + String(err);
+    noteConnectError(err);
     return false;
   }
 
@@ -704,13 +727,18 @@ void loop() {
       } else if (!CONNECT_FOR_LIVE) {
         setStatus("Listening");
       } else if ((int32_t)(now - nextConnectAt) >= 0) {
+        lastErrCode = 0;
         if (connectBooster()) {
           failedConnects = 0;
           lastError = "";
+          errHistory = "";
         } else {
           failedConnects++;
           if (client && client->isConnected()) client->disconnect();
           writeChr = nullptr;
+          // 6 = no free connection slot, 16 = client still "not disconnected":
+          // a stale connection is stuck in the stack. Reset Bluetooth to clear it.
+          if (lastErrCode == 6 || lastErrCode == 16) resetBleStack();
           // Back off: 5 s, then 15 s, then 60 s (lets the phone app connect).
           // Scan between attempts so broadcast data keeps updating; back off
           // further after repeated failures (also gives the phone app a chance).

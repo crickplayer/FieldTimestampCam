@@ -15,6 +15,19 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Bump `FW_VERSION` in `src/ota.h` for every release.
 - Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
 
+## Field test 2 and v1.2.2: connection fails with error 6 or 16
+- With v1.2.1 in the car, broadcast data works (12.78 V, 86 %, NORMAL). The connection fails with `connect err 6`, and later `connect err 16`.
+- NimBLE 2.5.2 source:
+  - 6 = `BLE_HS_ENOMEM` from `ble_gap_connect`, because `ble_hs_conn_can_alloc()` fails: no free connection slot (MAX_CONNECTIONS=1), so a stale connection is still in the host.
+  - 16 = `BLE_HS_EREJECT` from `NimBLEClient::connect`, because `m_connStatus != DISCONNECTED`.
+  - Both are follow-on errors; the first failure is still unknown.
+- v1.2.2:
+  - error 6 or 16 triggers a full `NimBLEDevice::deinit(true)` and `init()` before the next attempt
+  - the screen shows the last three codes (`conn err 13,6,16`)
+  - `CORE_DEBUG_LEVEL=1` prints NimBLE errors to serial
+- App 1,024,746 bytes (78.2 %).
+- Next: read the first code in the history and whether the phone's Bluetooth was off. Get a laptop console log at the car if possible.
+
 ## v1.2.1: update mode kept dropping
 - Symptom: the UPDATE MODE screen vanished after the phone's first failed join attempt, meaning the board restarted. The phone also dropped the AP because it has no internet (Samsung "Switch to mobile data"); the workaround is to turn mobile data off.
 - Suspected cause (not confirmed): Super Mini brownout or instability at full Wi-Fi TX power.
