@@ -58,7 +58,7 @@ The 5V pin is unused. Earlier the power was reversed (5V into display GND) and S
 - **Flash mode must be DIO, 40 MHz** (`board_build.flash_mode = dio`, `f_flash = 40000000L`). The default QIO build flashed fine but never started on this board.
 - The display SPI runs at 16 MHz (`tft.begin(16000000)`).
 - Native USB serial: `ARDUINO_USB_MODE=1`, `ARDUINO_USB_CDC_ON_BOOT=1`, 115200 baud. An `[alive]` line prints every 5 seconds.
-- Merge command used: `esptool.py --chip esp32c3 merge_bin -o firmware/booster-display-esp32c3-merged.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin`
+- Merge command used: `esptool.py --chip esp32c3 merge_bin -o firmware/booster-display-vX.Y.Z-esp32c3-MERGED-USB-0x0.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin`
 - How the user flashes: https://espressif.github.io/esptool-js/ (Program section, Flash Address 0x0, then unplug and replug USB). They view the log in the Console section of the same page.
 
 ## Protocol (recovered from the APK with androguard)
