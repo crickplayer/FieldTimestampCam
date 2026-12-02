@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Booster Display Flasher</title>
-<meta name="description" content="Flash and debug the Super Starter booster display (ESP32-C3) from an Android phone over USB-C.">
+<title>ESP32 Flasher</title>
+<meta name="description" content="Install firmware on any ESP32-family board (ESP32, S2, S3, C2, C3, C5, C6, H2, P4) from a phone or computer over USB.">
 <style>
   :root {
     --bg: #f4f5f7; --card: #ffffff; --text: #16181d; --muted: #5b6270;
-    --line: #dfe2e8; --accent: #1f7a5a; --accent-text: #ffffff;
+    --line: #dfe2e8; --accent: #1f5f9a; --accent-text: #ffffff;
     --warn: #9a5b00; --warn-bg: #fff4e0; --err: #b3261e; --ok: #1f7a5a;
-    --log-bg: #0f1115; --log-text: #d7dde8; --bar: #1f7a5a;
+    --log-bg: #0f1115; --log-text: #d7dde8; --bar: #1f5f9a; --chip: #eef2f7;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #0e1013; --card: #171a1f; --text: #e8ebf0; --muted: #9aa3b2;
-      --line: #2a2f37; --accent: #3fb68b; --accent-text: #07130e;
+      --line: #2a2f37; --accent: #6aa8e8; --accent-text: #08111b;
       --warn: #ffc56b; --warn-bg: #2a2214; --err: #ff8a80; --ok: #6fdcae;
-      --log-bg: #07080a; --log-text: #cfd6e2; --bar: #3fb68b;
+      --log-bg: #07080a; --log-text: #cfd6e2; --bar: #6aa8e8; --chip: #20252d;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 560px; margin: 0 auto; padding: 16px 16px 48px; }
+  main { max-width: 600px; margin: 0 auto; padding: 16px 16px 48px; }
   h1 { font-size: 22px; margin: 8px 0 2px; }
   h2 { font-size: 17px; margin: 0 0 6px; }
   p { margin: 6px 0; }
@@ -38,9 +38,14 @@
          font-size: 16px; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
   button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   button.danger { color: var(--err); }
+  button.small { padding: 8px; font-size: 14px; margin-top: 6px; }
   button:disabled { opacity: .45; cursor: default; }
+  select, input[type=text] { width: 100%; margin-top: 6px; padding: 10px; font-size: 16px; border-radius: 10px;
+         border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  input[type=text] { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  label { display: block; margin-top: 10px; }
   .row { display: flex; gap: 8px; }
-  .row > * { flex: 1; }
+  .row > * { flex: 1; min-width: 0; }
   input[type=file] { width: 100%; margin-top: 10px; font-size: 15px; }
   progress { width: 100%; height: 14px; margin-top: 12px; accent-color: var(--bar); }
   .status { margin-top: 8px; font-weight: 600; min-height: 1.4em; overflow-wrap: anywhere; }
@@ -49,57 +54,121 @@
         height: 300px; overflow: auto; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace;
         white-space: pre-wrap; word-break: break-all; margin: 10px 0 0; }
   details summary { cursor: pointer; font-weight: 600; }
-  ol { padding-left: 20px; margin: 6px 0; }
+  ol, ul { padding-left: 20px; margin: 6px 0; }
   li { margin: 3px 0; }
   code { font-size: 13px; }
+  dl.info { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0 0; font-size: 14px; }
+  dl.info dt { color: var(--muted); }
+  dl.info dd { margin: 0; overflow-wrap: anywhere; }
+  .filebox { background: var(--chip); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+  .filebox b { font-weight: 600; }
+  table.parts { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  table.parts td, table.parts th { text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--line); }
+  .adv-row { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+  .adv-row .row { align-items: center; }
+  .adv-row input[type=file] { margin-top: 4px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Booster Display Flasher</h1>
-  <div class="sub">ESP32-C3 Super Mini · install firmware and read the log from your phone over USB-C</div>
+  <h1>ESP32 Flasher</h1>
+  <div class="sub">Any ESP32-family board · install firmware and read the log over USB, from a phone or a computer</div>
 
   <div id="unsupported" class="note" hidden>
-    This browser can't talk to USB devices. Open this page in <b>Chrome</b> on Android or Chrome/Edge on a computer.
+    This browser can't talk to USB devices. Open this page in <b>Chrome</b> on Android, or Chrome/Edge on a computer.
   </div>
 
+  <!-- ============================================================ connect -->
   <div class="card">
-    <h2>Before you start</h2>
+    <h2>1 · Connect the board</h2>
     <ol>
-      <li>Plug the board into the phone with a USB-C <b>data</b> cable.</li>
-      <li>Tap a button below and choose the board (<i>USB JTAG/serial debug unit</i>, or an Espressif device) in the pop-up.</li>
-      <li>If Android asks to open an app for the USB device, tap <b>Cancel</b>, so Chrome can use it.</li>
+      <li>Plug the board in with a USB <b>data</b> cable.</li>
+      <li>Tap <b>Connect</b> and pick the board in the pop-up.</li>
+      <li>If Android offers to open an app for the USB device, tap <b>Cancel</b> so Chrome can use it.</li>
     </ol>
-    <p class="muted">Board not in the list? <b>Unplug</b> it, <b>press and hold BOOT</b>, plug it in <i>while holding</i>, then let go. The screen stays black: that's install mode. (Pressing BOOT after it has started opens Wi-Fi update mode instead.)</p>
-    <label class="muted" for="method">Connection method</label>
-    <select id="method" style="width:100%;margin-top:6px;padding:10px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text)">
-      <option value="auto">Automatic</option>
-      <option value="usb">USB (phone, WebUSB)</option>
-      <option value="serial">Serial port (computer)</option>
-    </select>
-    <p id="methodInfo" class="muted"></p>
+    <p class="muted">Won't connect? Put the board in download mode: hold <b>BOOT</b> (or IO0), tap <b>RESET</b>/<b>EN</b>, let go of BOOT. Boards without a reset button: unplug, hold BOOT, plug in, let go.</p>
+    <button id="btnConnect" class="primary">Connect</button>
+    <div class="row">
+      <button id="btnDisconnect" class="small" disabled>Disconnect</button>
+      <button id="btnForget" class="small">Pick a different board</button>
+    </div>
+    <div id="connStatus" class="status"></div>
+    <dl id="boardInfo" class="info" hidden></dl>
+    <details style="margin-top:10px">
+      <summary>Connection settings</summary>
+      <label class="muted" for="method">Connection method</label>
+      <select id="method">
+        <option value="auto">Automatic</option>
+        <option value="usb">USB (phone, WebUSB)</option>
+        <option value="serial">Serial port (computer, Web Serial)</option>
+      </select>
+      <p id="methodInfo" class="muted"></p>
+      <label class="muted" for="baud">Flashing speed</label>
+      <select id="baud">
+        <option value="115200">115200 (safest)</option>
+        <option value="460800" selected>460800</option>
+        <option value="921600">921600 (fastest, can fail on long cables)</option>
+      </select>
+      <p class="muted">Boards with native USB (most C3/S3/C6 "Super Mini" boards) ignore this and always run at full USB speed.</p>
+    </details>
+    <details style="margin-top:6px">
+      <summary>Which boards work on a phone?</summary>
+      <ul class="muted">
+        <li><b>Native USB</b> (ESP32-C3, S3, C6, H2, C5, P4 boards with no separate USB chip; S2 with TinyUSB): works on phones and computers.</li>
+        <li><b>CH340 / CH341</b> USB chip (most cheap ESP32 DevKit / D1 Mini boards): works on phones and computers.</li>
+        <li><b>CH343 / CH9102</b> USB chip: works on phones and computers.</li>
+        <li><b>CP2102 / CP2104</b> or <b>FTDI</b> USB chip: <b>computer only</b>. Android Chrome has no driver for these. Use Chrome or Edge on a PC/Mac.</li>
+      </ul>
+      <p class="muted">The USB chip is the small square chip next to the USB connector; its name is printed on it.</p>
+    </details>
   </div>
 
+  <!-- ============================================================ catalog -->
   <div class="card">
-    <h2>Install the latest firmware</h2>
-    <p id="latestInfo" class="muted">Checking the latest version…</p>
-    <button id="btnLatest" class="primary" disabled>Install latest over USB</button>
-    <progress id="prog" max="100" value="0" hidden></progress>
-    <div id="flashStatus" class="status"></div>
+    <h2>2a · Install a ready-made firmware</h2>
+    <p id="catalogInfo" class="muted">Loading the firmware list…</p>
+    <select id="catalog" disabled></select>
+    <p id="catalogDetail" class="muted"></p>
+    <button id="btnCatalog" class="primary" disabled>Install selected firmware</button>
+    <a id="catalogWifi" class="btn" href="#" download hidden>Download its Wi-Fi update file</a>
+    <progress id="progCatalog" max="100" value="0" hidden></progress>
+    <div id="catalogStatus" class="status"></div>
   </div>
 
+  <!-- ============================================================ file -->
   <div class="card">
-    <h2>Install a file from this phone</h2>
-    <p class="muted">Only a <code>…MERGED-USB-0x0.bin</code> file. A <code>WIFI-PAGE-ONLY</code> file is refused here: it would overwrite the bootloader.</p>
+    <h2>2b · Install a <code>.bin</code> file</h2>
+    <p class="muted">Pick a file from this phone or computer. The page reads it first and tells you what it is and which chip it's for.</p>
     <input type="file" id="fileInput" accept=".bin,application/octet-stream">
-    <button id="btnFile" disabled>Install this file over USB</button>
+    <div id="fileInfo" class="filebox" hidden></div>
+    <button id="btnFile" class="primary" disabled>Install this file</button>
     <progress id="progFile" max="100" value="0" hidden></progress>
     <div id="fileStatus" class="status"></div>
   </div>
 
+  <!-- ============================================================ advanced -->
+  <div class="card">
+    <details id="advCard">
+      <summary>Advanced: several files at chosen addresses</summary>
+      <p class="muted">For separate <code>bootloader.bin</code>, <code>partitions.bin</code>, <code>boot_app0.bin</code> and app files, as produced by Arduino IDE or PlatformIO. Addresses are filled in from the file name and the connected chip; check them before installing.</p>
+      <div id="advRows"></div>
+      <button id="btnAdvAdd" class="small">Add a file</button>
+      <label><input type="checkbox" id="advErase"> Erase the whole flash first</label>
+      <button id="btnAdv" class="primary" disabled>Install these files</button>
+      <progress id="progAdv" max="100" value="0" hidden></progress>
+      <div id="advStatus" class="status"></div>
+    </details>
+  </div>
+
+  <!-- ============================================================ log -->
   <div class="card">
     <h2>Live log</h2>
-    <p class="muted">Shows what the board prints (Bluetooth steps, errors, <code>[alive]</code> lines). Copy it into the chat when asked.</p>
+    <p class="muted">Shows what the board prints over USB. Disconnects the flasher while running.</p>
+    <label class="muted" for="logBaud">Log speed (must match <code>Serial.begin()</code>)</label>
+    <select id="logBaud">
+      <option>9600</option><option>57600</option><option selected>115200</option>
+      <option>230400</option><option>460800</option><option>921600</option>
+    </select>
     <div class="row">
       <button id="btnLog" class="primary">Start log</button>
       <button id="btnStop" disabled>Stop</button>
@@ -108,46 +177,50 @@
       <button id="btnReset" disabled>Restart board</button>
       <button id="btnCopy">Copy log</button>
       <button id="btnSave">Save log</button>
+      <button id="btnClear">Clear</button>
     </div>
     <pre id="log" aria-live="polite"></pre>
   </div>
 
-  <div class="card">
-    <h2>Wi-Fi update file</h2>
-    <p class="muted">For the board's own Wi-Fi update page (hold BOOT 1 s, join <code>Booster-XXXX</code>, open <code>192.168.4.1</code>). Download it here first, while you still have internet.</p>
-    <a id="wifiLink" class="btn" href="#" download hidden>Download WIFI-PAGE-ONLY file</a>
-  </div>
-
+  <!-- ============================================================ recovery -->
   <div class="card">
     <details>
       <summary>Recovery</summary>
-      <p class="muted">Use this only if the board won't start after a wrong file. It erases everything; then install the latest firmware again.</p>
+      <p class="muted">Use this if a board won't start after a wrong file. It erases everything (including saved settings and Wi-Fi passwords); then install a full firmware again.</p>
       <button id="btnErase" class="danger">Erase the whole flash</button>
       <div id="eraseStatus" class="status"></div>
     </details>
   </div>
 
-  <p class="muted">Uses Espressif's <a href="https://github.com/espressif/esptool-js">esptool-js</a> and Google's
+  <p class="muted">The ESP32-C3-only booster display flasher is on its own branch and keeps working as before.
+    This page uses Espressif's <a href="https://github.com/espressif/esptool-js">esptool-js</a> and Google's
     <a href="https://github.com/google/web-serial-polyfill">web-serial-polyfill</a> (Apache-2.0), stored with this page.</p>
 </main>
 
 <script type="module">
-import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.1.bundle.js";
-import { serial as usbSerial } from "./vendor/web-serial-polyfill-1.0.15.js";
+import { ESPLoader, Transport, WebUSBSerialPort } from "./vendor/esptool-js-0.7.1.bundle.js";
+import { SerialPort as CdcSerialPort } from "./vendor/web-serial-polyfill-1.0.15.js";
+import { analyzeImage, parsePartitionTable, chipNameFromId, guessAddress, md5Hex, fmtHex, fmtSize } from "./image-tools.js";
 
-const ESPRESSIF_VID = 0x303a;
+// USB vendor IDs of the chips found on ESP32 boards.
+const VID = { ESPRESSIF: 0x303a, WCH: 0x1a86, SILABS: 0x10c4, FTDI: 0x0403 };
+const USB_FILTERS = Object.values(VID).map((v) => ({ vendorId: v }));
+const SERIAL_FILTERS = Object.values(VID).map((v) => ({ usbVendorId: v }));
+
 const $ = (id) => document.getElementById(id);
 const logEl = $("log");
 let busy = false;
-let latest = null;      // manifest.json contents
-let monitor = null;     // { port, reader }
-let ui = { status: "flashStatus", prog: "prog" };  // card that shows progress
+let session = null;     // { loader, transport, chip, info } while connected for flashing
+let rawDevice = null;   // last chosen USBDevice (WebUSB) or SerialPort (Web Serial), reused to avoid re-prompting
+let monitor = null;     // { port, reader } while the live log runs
+let catalog = [];
+let fileData = null, fileAnalysis = null;
+let ui = { status: "connStatus", prog: null };
 
-// ---------------------------------------------------------------- helpers
-// On Android, Chrome's built-in serial API only lists Bluetooth ports, so the
-// WebUSB-based polyfill is needed for the C3's USB port. Chrome on big screens
-// (Galaxy Fold, tablets) may use "desktop site" mode, which hides "Android" in
-// the user agent, so also check client hints and touch + Linux.
+// ---------------------------------------------------------------- method selection
+// On Android, Chrome's Web Serial only lists Bluetooth ports, so USB boards must go
+// through WebUSB. Big-screen Android (Galaxy Fold, tablets) can run in "desktop site"
+// mode, which hides "Android" in the user agent, so check client hints and touch+Linux.
 function looksLikePhone() {
   const ua = navigator.userAgent;
   if (/Android/i.test(ua)) return true;
@@ -161,30 +234,67 @@ function chosenMethod() {
   if ("usb" in navigator && (looksLikePhone() || !("serial" in navigator))) return "usb";
   return "serial" in navigator ? "serial" : "none";
 }
-function serialApi() {
-  const m = chosenMethod();
-  if (m === "usb" && "usb" in navigator) return usbSerial;
-  if (m === "serial" && "serial" in navigator) return navigator.serial;
-  return null;
-}
 function showMethod() {
   const m = chosenMethod();
   $("methodInfo").textContent = m === "usb"
-    ? "Using: USB (WebUSB). Right for phones."
-    : m === "serial" ? "Using: Serial port. Right for computers."
+    ? "Using: USB (WebUSB). Right for phones. CP2102 and FTDI boards need a computer."
+    : m === "serial" ? "Using: Serial port (Web Serial). Right for computers; works with every USB chip."
     : "This browser has no USB access.";
   $("unsupported").hidden = m !== "none";
 }
-$("method").onchange = showMethod;
+$("method").onchange = () => { forgetDevice(); showMethod(); };
 showMethod();
 
-async function pickPort() {
-  const api = serialApi();
-  if (!api) throw new Error("This browser can't use USB. Open the page in Chrome.");
-  return api.requestPort({ filters: [{ usbVendorId: ESPRESSIF_VID }] });
+// ---------------------------------------------------------------- port handling
+function usbChipName(vid, pid) {
+  if (vid === VID.ESPRESSIF) return pid === 0x1001 ? "native USB (USB-Serial/JTAG)" : "native USB";
+  if (vid === VID.WCH) return pid === 0x55d3 ? "CH343" : pid === 0x55d4 ? "CH9102" : pid === 0x7522 || pid === 0x7523 ? "CH340" : pid === 0x5523 ? "CH341" : "WCH";
+  if (vid === VID.SILABS) return "CP210x";
+  if (vid === VID.FTDI) return "FTDI";
+  return "unknown";
 }
+function hasCdcInterface(device) {
+  const cfg = device.configurations && device.configurations[0];
+  return !!cfg && cfg.interfaces.some((i) => i.alternates[0] && i.alternates[0].interfaceClass === 10);
+}
+// Turn a WebUSB device into something with the Web Serial port API.
+function wrapUsbDevice(device) {
+  const name = usbChipName(device.vendorId, device.productId);
+  if (device.vendorId === VID.WCH && !hasCdcInterface(device)) return new WebUSBSerialPort(device);  // CH340/CH341
+  if (hasCdcInterface(device)) return new CdcSerialPort(device);  // native USB, CH343, CH9102
+  if (device.vendorId === VID.SILABS || device.vendorId === VID.FTDI)
+    throw new Error(`This board uses a ${name} USB chip, which Android Chrome can't drive. Use Chrome or Edge on a computer, or a board with native USB or a CH340/CH9102 chip.`);
+  throw new Error(`Unsupported USB device (${name}, ${fmtHex(device.vendorId, 4)}:${fmtHex(device.productId, 4)}).`);
+}
+async function getPort({ prompt = true } = {}) {
+  const m = chosenMethod();
+  if (m === "usb") {
+    // Reuse a device the user already allowed. Boards with native USB re-appear as a new
+    // device object after a reset, so look it up again by vendor/product id.
+    if (rawDevice) {
+      const allowed = await navigator.usb.getDevices();
+      const same = allowed.find((d) => d === rawDevice) ||
+        allowed.find((d) => d.vendorId === rawDevice.vendorId && d.productId === rawDevice.productId &&
+                            (d.serialNumber || "") === (rawDevice.serialNumber || ""));
+      if (same) { rawDevice = same; return wrapUsbDevice(same); }
+    }
+    if (!prompt) throw new Error("No board chosen yet.");
+    rawDevice = await navigator.usb.requestDevice({ filters: USB_FILTERS });
+    return wrapUsbDevice(rawDevice);
+  }
+  if (m === "serial") {
+    if (rawDevice) return rawDevice;
+    if (!prompt) throw new Error("No board chosen yet.");
+    // No filter list: boards with unusual USB chips still show up.
+    rawDevice = await navigator.serial.requestPort({});
+    return rawDevice;
+  }
+  throw new Error("This browser can't use USB. Open the page in Chrome.");
+}
+function forgetDevice() { rawDevice = null; }
 
-const MAX_LOG = 200000;
+// ---------------------------------------------------------------- log + status
+const MAX_LOG = 300000;
 function appendLog(text) {
   const atBottom = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 20;
   let t = logEl.textContent + text.replace(/\r\n?/g, "\n");
@@ -192,140 +302,427 @@ function appendLog(text) {
   logEl.textContent = t;
   if (atBottom) logEl.scrollTop = logEl.scrollHeight;
 }
-
-function setStatus(msg, kind = "") {
-  const el = $(ui.status);
+function setStatus(msg, kind = "", target = ui.status) {
+  const el = $(target);
   el.textContent = msg;
   el.className = "status " + kind;
 }
-
-function setBusy(b) {
-  busy = b;
-  $("btnLatest").disabled = b || !latest;
-  $("btnFile").disabled = b || !$("fileInput").files.length;
-  $("btnErase").disabled = b;
-  $("btnLog").disabled = b || !!monitor;
-}
-
+const errText = (e) => (e && e.message ? e.message : String(e));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const terminal = { clean() {}, writeLine(d) { appendLog(d + "\n"); }, write(d) { appendLog(d); } };
 
-// A merged USB image starts with the bootloader: magic 0xE9 and NO app
-// descriptor (0xABCD5432) at byte 32. An app-only (WIFI-PAGE-ONLY) image has it.
-function checkMergedImage(data) {
-  if (data.length < 0x10000) return "File is too small to be a full firmware image.";
-  if (data.length > 4 * 1024 * 1024) return "File is bigger than the 4 MB flash.";
-  if (data[0] !== 0xe9) return "This isn't an ESP32 firmware image.";
-  const appMagic = data[32] === 0x32 && data[33] === 0x54 && data[34] === 0xcd && data[35] === 0xab;
-  if (appMagic) return "This is a WIFI-PAGE-ONLY (app-only) file. Use the MERGED-USB-0x0 file over USB.";
-  return null;
+function refreshButtons() {
+  const sel = catalog[$("catalog").value];
+  $("btnConnect").disabled = busy || !!session;
+  $("btnDisconnect").disabled = busy || !session;
+  $("btnForget").disabled = busy;
+  $("btnCatalog").disabled = busy || !sel;
+  $("btnFile").disabled = busy || !fileAnalysis || !fileAnalysis.installable;
+  $("btnAdv").disabled = busy || !advFiles().length;
+  $("btnErase").disabled = busy;
+  $("btnLog").disabled = busy || !!monitor;
+}
+function setBusy(b) { busy = b; refreshButtons(); }
+
+// ---------------------------------------------------------------- connect / disconnect
+async function connect() {
+  if (session) return session;
+  if (monitor) await stopLog();
+  const port = await getPort();
+  const transport = new Transport(port, false);
+  const loader = new ESPLoader({
+    transport, baudrate: parseInt($("baud").value, 10), romBaudrate: 115200, terminal,
+  });
+  setStatus("Connecting to the board…", "", "connStatus");
+  let desc;
+  try {
+    desc = await loader.main();
+  } catch (e) {
+    try { await transport.disconnect(); } catch (_) {}
+    throw new Error(errText(e) + " — put the board in download mode (hold BOOT, tap RESET) and try again.");
+  }
+  const chip = loader.chip;
+  const info = { desc, name: chip.CHIP_NAME, imageId: chip.IMAGE_CHIP_ID, bootOffset: chip.BOOTLOADER_FLASH_OFFSET ?? 0 };
+  try { info.mac = await chip.readMac(loader); } catch (_) {}
+  try { info.flashSize = await loader.detectFlashSize(); } catch (_) {}
+  try { const f = await chip.getChipFeatures(loader); info.features = Array.isArray(f) ? f.join(", ") : String(f); } catch (_) {}
+  try { info.crystal = (await chip.getCrystalFreq(loader)) + " MHz"; } catch (_) {}
+  const pi = port.getInfo ? port.getInfo() : {};
+  info.usb = pi.usbVendorId != null ? usbChipName(pi.usbVendorId, pi.usbProductId) : "serial port";
+  session = { loader, transport, info };
+  showBoardInfo();
+  appendLog(`\n[flasher] connected: ${desc}\n`);
+  setStatus(`Connected: ${info.name}`, "ok", "connStatus");
+  filterCatalog();
+  refreshAdvAddresses();
+  if (fileData) showFileInfo();
+  refreshButtons();
+  return session;
+}
+async function disconnect({ reset = false } = {}) {
+  const s = session;
+  session = null;
+  $("boardInfo").hidden = true;
+  if (s) {
+    if (reset) { try { await s.loader.after("hard_reset"); } catch (_) {} }
+    try { await s.transport.disconnect(); } catch (_) {}
+  }
+  refreshButtons();
+}
+function showBoardInfo() {
+  const i = session.info, dl = $("boardInfo");
+  dl.innerHTML = "";
+  const add = (k, v) => { if (!v) return; const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v; dl.append(dt, dd); };
+  add("Chip", i.desc);
+  add("Features", i.features);
+  add("Flash", i.flashSize);
+  add("Crystal", i.crystal);
+  add("MAC", i.mac);
+  add("USB", i.usb);
+  add("Bootloader at", fmtHex(i.bootOffset));
+  dl.hidden = false;
 }
 
-const terminal = {
-  clean() {},
-  writeLine(d) { appendLog(d + "\n"); },
-  write(d) { appendLog(d); },
+$("btnConnect").onclick = async () => {
+  if (busy) return;
+  setBusy(true);
+  try { await connect(); }
+  catch (e) { setStatus("Failed: " + errText(e), "err", "connStatus"); appendLog(`\n[flasher] ${errText(e)}\n`); }
+  finally { setBusy(false); }
+};
+$("btnDisconnect").onclick = async () => {
+  if (busy) return;
+  setBusy(true);
+  await disconnect({ reset: true });
+  setStatus("Disconnected. The board restarted.", "", "connStatus");
+  setBusy(false);
+};
+$("btnForget").onclick = async () => {
+  if (busy) return;
+  setBusy(true);
+  await disconnect();
+  forgetDevice();
+  setStatus("Tap Connect to choose a board.", "", "connStatus");
+  setBusy(false);
 };
 
-async function withLoader(fn) {
-  if (monitor) await stopLog();
-  const port = await pickPort();
-  const transport = new Transport(port, false);
-  const loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200, terminal });
-  try {
-    setStatus("Connecting to the board…");
-    const chip = await loader.main();
-    appendLog(`\n[flasher] connected: ${chip}\n`);
-    if (!/ESP32-C3/i.test(chip)) throw new Error(`Unexpected chip: ${chip}`);
-    await fn(loader);
-  } finally {
-    try { await transport.disconnect(); } catch (e) {}
-  }
+// ---------------------------------------------------------------- write helpers
+function sizeBytes(s) {
+  const m = /^(\d+)\s*(KB|MB)$/i.exec(s || "");
+  return m ? parseInt(m[1], 10) * (m[2].toUpperCase() === "MB" ? 1048576 : 1024) : null;
+}
+function checkFits(parts) {
+  const total = sizeBytes(session.info.flashSize);
+  if (!total) return;
+  for (const p of parts)
+    if (p.address + p.data.length > total)
+      throw new Error(`${p.label || "File"} ends at ${fmtHex(p.address + p.data.length)}, beyond the board's ${session.info.flashSize} flash.`);
+}
+async function writeParts(parts, { eraseAll = false, prog }) {
+  checkFits(parts);
+  const progEl = prog ? $(prog) : null;
+  if (progEl) { progEl.hidden = false; progEl.value = 0; }
+  const totalBytes = parts.reduce((a, p) => a + p.data.length, 0);
+  const done = parts.map(() => 0);
+  await session.loader.writeFlash({
+    fileArray: parts.map((p) => ({ data: p.data, address: p.address })),
+    flashMode: "keep", flashFreq: "keep", flashSize: "keep",
+    eraseAll, compress: true,
+    reportProgress: (i, written, total) => {
+      done[i] = (written / total) * parts[i].data.length;
+      if (progEl) progEl.value = (done.reduce((a, b) => a + b, 0) / totalBytes) * 100;
+    },
+    calculateMD5Hash: md5Hex,   // esptool-js re-reads the flash and compares
+  });
+  if (progEl) progEl.value = 100;
 }
 
-async function flashImage(data, label, target) {
+// Run one install job: connect if needed, check the chip, write, restart.
+async function runJob(target, label, fn) {
   ui = target;
-  const problem = checkMergedImage(data);
-  if (problem) { setStatus(problem, "err"); return; }
   setBusy(true);
-  const prog = $(ui.prog);
-  prog.hidden = false; prog.value = 0;
   try {
-    await withLoader(async (loader) => {
-      setStatus(`Installing ${label}…`);
-      await loader.writeFlash({
-        fileArray: [{ data, address: 0x0 }],
-        flashMode: "keep", flashFreq: "keep", flashSize: "keep",
-        eraseAll: false, compress: true,
-        reportProgress: (_i, written, total) => { prog.value = (written / total) * 100; },
-      });
-      prog.value = 100;
-      setStatus("Restarting the board…");
-      await loader.after("hard_reset");
-    });
-    setStatus(`Done: ${label} installed. The board is restarting.`, "ok");
+    await connect();
+    await fn(session);
+    setStatus("Restarting the board…");
+    await disconnect({ reset: true });
+    setStatus(`Done: ${label} installed and verified. The board is restarting.`, "ok");
+    setStatus("Disconnected after install. Tap Connect to use the board again.", "", "connStatus");
   } catch (e) {
     console.error(e);
-    setStatus("Failed: " + (e && e.message ? e.message : e), "err");
-    appendLog(`\n[flasher] error: ${e && e.message ? e.message : e}\n`);
+    setStatus("Failed: " + errText(e), "err");
+    appendLog(`\n[flasher] error: ${errText(e)}\n`);
+    // A failed command can leave the loader in a bad state; start fresh next time.
+    await disconnect();
   } finally {
     setBusy(false);
   }
 }
 
-// ---------------------------------------------------------------- latest firmware
-async function loadManifest() {
+function requireChip(analysis, s) {
+  if (analysis.chipId == null) return;  // e.g. ESP8266 images carry no chip id
+  if (analysis.chipId !== s.info.imageId)
+    throw new Error(`This file is for ${chipNameFromId(analysis.chipId)}, but the connected board is ${s.info.name}. Nothing was written.`);
+}
+
+// Install a full image (bootloader + partition table + app) at address 0.
+async function installFull(data, analysis, s) {
+  requireChip(analysis, s);
+  if (analysis.bootOffset !== s.info.bootOffset)
+    throw new Error(`The file's bootloader is at ${fmtHex(analysis.bootOffset)}, but ${s.info.name} needs it at ${fmtHex(s.info.bootOffset)}.`);
+  setStatus(`Installing ${fmtSize(data.length)}…`);
+  await writeParts([{ data, address: 0, label: "Firmware" }], { prog: ui.prog });
+}
+
+// Install an app-only image into the board's existing app slot. Reads the board's
+// partition table, writes the app to the factory slot (or ota_0 / the first app slot),
+// and clears otadata so the bootloader starts that slot.
+async function installAppOnly(data, analysis, s) {
+  requireChip(analysis, s);
+  setStatus("Reading the board's partition table…");
+  let table = null, tableAt = 0;
+  for (const off of [0x8000, 0x9000, 0xa000, 0xb000, 0xc000, 0xd000, 0xe000, 0xf000]) {
+    const raw = await s.loader.readFlash(off, 0xc00);
+    const t = parsePartitionTable(raw);
+    if (t.length) { table = t; tableAt = off; break; }
+  }
+  if (!table) throw new Error("The board has no partition table, so an app-only file can't be placed. Install a full (merged) image instead.");
+  appendLog(`[flasher] partition table at ${fmtHex(tableAt)}: ` +
+    table.map((p) => `${p.label}(${p.typeName}) ${fmtHex(p.offset)}+${fmtHex(p.size)}`).join(", ") + "\n");
+  const apps = table.filter((p) => p.type === 0);
+  const slot = apps.find((p) => p.subtype === 0x00) || apps.find((p) => p.subtype === 0x10) || apps[0];
+  if (!slot) throw new Error("The board's partition table has no app slot.");
+  if (data.length > slot.size)
+    throw new Error(`The app (${fmtSize(data.length)}) is bigger than the board's app slot "${slot.label}" (${fmtSize(slot.size)}).`);
+  const otadata = table.find((p) => p.type === 1 && p.subtype === 0x00);
+  if (!confirm(`Install the app into slot "${slot.label}" at ${fmtHex(slot.offset)} (${fmtSize(data.length)} of ${fmtSize(slot.size)})?` +
+      (otadata ? `\n\nThe update record (otadata) is cleared, so the board starts from this slot.` : ""))) {
+    throw new Error("Cancelled. Nothing was written.");
+  }
+  const parts = [{ data, address: slot.offset, label: "App" }];
+  if (otadata) parts.push({ data: new Uint8Array(otadata.size).fill(0xff), address: otadata.offset, label: "otadata" });
+  setStatus(`Installing the app into "${slot.label}"…`);
+  await writeParts(parts, { prog: ui.prog });
+}
+
+async function installAnalyzed(data, analysis, label, target) {
+  await runJob(target, label, async (s) => {
+    if (analysis.kind === "full") return installFull(data, analysis, s);
+    if (analysis.kind === "app") return installAppOnly(data, analysis, s);
+    throw new Error(analysis.problem || "This file can't be installed from here. Try the Advanced section.");
+  });
+}
+
+// ---------------------------------------------------------------- catalog
+function filterCatalog() {
+  const sel = $("catalog");
+  const chip = session && session.info.name;
+  const prev = sel.value;
+  sel.innerHTML = "";
+  catalog.forEach((b, i) => {
+    if (chip && b.chip !== chip) return;
+    const o = document.createElement("option");
+    o.value = i;
+    o.textContent = `${b.name} v${b.version} · ${b.chip}`;
+    sel.append(o);
+  });
+  if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  sel.disabled = !sel.options.length;
+  $("catalogInfo").textContent = !catalog.length ? "No ready-made firmware is listed yet."
+    : !sel.options.length ? `No ready-made firmware for ${chip} yet. Use "Install a .bin file" instead.`
+    : chip ? `Showing firmware for ${chip}.` : "Connect a board to show only firmware for its chip.";
+  showCatalogDetail();
+}
+function showCatalogDetail() {
+  const b = catalog[$("catalog").value];
+  const w = $("catalogWifi");
+  if (!b) { $("catalogDetail").textContent = ""; w.hidden = true; refreshButtons(); return; }
+  $("catalogDetail").textContent = [b.board, b.date, b.notes].filter(Boolean).join(" · ");
+  if (b.wifiFile) {
+    w.href = "firmware/" + b.wifiFile;
+    w.setAttribute("download", b.wifiFile);
+    w.textContent = `Download ${b.wifiFile} (for the board's Wi-Fi update page)`;
+    w.hidden = false;
+  } else w.hidden = true;
+  refreshButtons();
+}
+$("catalog").onchange = showCatalogDetail;
+
+async function loadCatalog() {
   try {
     const r = await fetch("firmware/manifest.json", { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
-    latest = await r.json();
-    $("latestInfo").textContent =
-      `Latest: v${latest.version} (${latest.date}). App ${(latest.appBytes / 1048576).toFixed(2)} MB of 1.25 MB.`;
-    const w = $("wifiLink");
-    w.href = "firmware/" + latest.wifi;
-    w.setAttribute("download", latest.wifi);
-    w.textContent = `Download ${latest.wifi}`;
-    w.hidden = false;
+    const m = await r.json();
+    catalog = Array.isArray(m.builds) ? m.builds.filter((b) => b && b.file && b.chip) : [];
   } catch (e) {
-    $("latestInfo").textContent = "Couldn't load the latest firmware list. You can still install a file from the phone.";
+    catalog = [];
+    $("catalogInfo").textContent = "Couldn't load the firmware list. You can still install a file.";
   }
-  setBusy(false);
+  filterCatalog();
 }
-
-$("btnLatest").onclick = async () => {
-  if (busy || !latest) return;
-  ui = { status: "flashStatus", prog: "prog" };
+$("btnCatalog").onclick = async () => {
+  const b = catalog[$("catalog").value];
+  if (!b || busy) return;
+  ui = { status: "catalogStatus", prog: "progCatalog" };
   try {
-    setStatus("Downloading v" + latest.version + "…");
-    const r = await fetch("firmware/" + latest.merged, { cache: "no-store" });
+    setStatus(`Downloading ${b.name} v${b.version}…`);
+    const r = await fetch("firmware/" + b.file, { cache: "no-store" });
     if (!r.ok) throw new Error("download failed (" + r.status + ")");
     const data = new Uint8Array(await r.arrayBuffer());
-    await flashImage(data, "v" + latest.version, { status: "flashStatus", prog: "prog" });
+    const a = analyzeImage(data);
+    if (a.kind !== "full") throw new Error("The listed file isn't a full image: " + (a.problem || a.kind));
+    if (chipNameFromId(a.chipId) !== b.chip) throw new Error(`The listed file is for ${chipNameFromId(a.chipId)}, not ${b.chip}.`);
+    await installAnalyzed(data, a, `${b.name} v${b.version}`, { status: "catalogStatus", prog: "progCatalog" });
   } catch (e) {
-    setStatus("Failed: " + e.message, "err");
+    setStatus("Failed: " + errText(e), "err", "catalogStatus");
   }
 };
 
-$("fileInput").onchange = () => setBusy(busy);
+// ---------------------------------------------------------------- single file
+function showFileInfo() {
+  const box = $("fileInfo"), a = fileAnalysis;
+  box.hidden = false;
+  box.innerHTML = "";
+  const line = (html) => { const p = document.createElement("div"); p.innerHTML = html; box.append(p); };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const kinds = {
+    full: "Full image (bootloader + partition table + app), installs at 0x0",
+    app: "App only, installs into the board's existing app slot",
+    bootloader: "Bootloader only",
+    partitions: "Partition table only",
+    unknown: "Unknown",
+  };
+  line(`<b>Type:</b> ${esc(kinds[a.kind] || a.kind)}`);
+  if (a.chipId != null) line(`<b>For chip:</b> ${esc(chipNameFromId(a.chipId))}`);
+  line(`<b>Size:</b> ${esc(fmtSize(fileData.length))}`);
+  if (a.app) {
+    const d = a.app;
+    // Arduino sketches carry the Arduino core's own description, not the sketch's,
+    // so its name/version/date would be misleading.
+    if (d.projectName === "arduino-lib-builder") {
+      line(`<b>Built with:</b> Arduino (ESP-IDF ${esc(d.idfVersion)})`);
+    } else {
+      if (d.projectName) line(`<b>Project:</b> ${esc(d.projectName)}`);
+      if (d.version) line(`<b>Version:</b> ${esc(d.version)}`);
+      if (d.date) line(`<b>Built:</b> ${esc(d.date + " " + (d.time || ""))}`);
+      if (d.idfVersion) line(`<b>ESP-IDF:</b> ${esc(d.idfVersion)}`);
+    }
+  }
+  if (a.partitions && a.partitions.length) {
+    const rows = a.partitions.map((p) =>
+      `<tr><td>${esc(p.label)}</td><td>${esc(p.typeName)}</td><td>${fmtHex(p.offset)}</td><td>${esc(fmtSize(p.size))}</td></tr>`).join("");
+    line(`<details><summary>Partitions (${a.partitions.length})</summary><table class="parts"><tr><th>Name</th><th>Type</th><th>At</th><th>Size</th></tr>${rows}</table></details>`);
+  }
+  if (session && a.chipId != null && a.chipId !== session.info.imageId)
+    line(`<span style="color:var(--err)"><b>Won't install:</b> the connected board is ${esc(session.info.name)}.</span>`);
+  if (a.problem) line(`<span style="color:var(--err)"><b>Problem:</b> ${esc(a.problem)}</span>`);
+  if (a.kind === "bootloader" || a.kind === "partitions")
+    line(`Use the Advanced section to install this together with the other files.`);
+}
+$("fileInput").onchange = async () => {
+  const f = $("fileInput").files[0];
+  fileData = null; fileAnalysis = null;
+  setStatus("", "", "fileStatus");
+  if (f) {
+    fileData = new Uint8Array(await f.arrayBuffer());
+    fileAnalysis = analyzeImage(fileData);
+    showFileInfo();
+  } else $("fileInfo").hidden = true;
+  refreshButtons();
+};
 $("btnFile").onclick = async () => {
   const f = $("fileInput").files[0];
-  if (!f || busy) return;
-  const data = new Uint8Array(await f.arrayBuffer());
-  await flashImage(data, f.name, { status: "fileStatus", prog: "progFile" });
+  if (!f || !fileAnalysis || busy) return;
+  await installAnalyzed(fileData, fileAnalysis, f.name, { status: "fileStatus", prog: "progFile" });
 };
 
+// ---------------------------------------------------------------- advanced (multi-file)
+let advSeq = 0;
+function addAdvRow() {
+  const id = ++advSeq;
+  const div = document.createElement("div");
+  div.className = "adv-row";
+  div.dataset.id = id;
+  div.innerHTML = `
+    <input type="file" accept=".bin,application/octet-stream">
+    <div class="row">
+      <input type="text" placeholder="0x10000" aria-label="Address">
+      <button class="small" style="flex:0 0 auto;width:auto;padding:8px 12px">Remove</button>
+    </div>
+    <div class="muted"></div>`;
+  const [fileEl] = div.getElementsByTagName("input");
+  const addrEl = div.querySelector("input[type=text]");
+  fileEl.onchange = async () => {
+    const f = fileEl.files[0];
+    div._data = f ? new Uint8Array(await f.arrayBuffer()) : null;
+    div._name = f ? f.name : "";
+    div._manual = false;
+    fillAdvAddress(div);
+    refreshButtons();
+  };
+  addrEl.oninput = () => { div._manual = true; refreshButtons(); };
+  div.querySelector("button").onclick = () => { div.remove(); refreshButtons(); };
+  $("advRows").append(div);
+}
+function fillAdvAddress(div) {
+  const addrEl = div.querySelector("input[type=text]"), note = div.querySelector(".muted");
+  if (!div._data) { note.textContent = ""; return; }
+  const g = guessAddress(div._name, div._data, session ? session.info.bootOffset : null);
+  if (!div._manual && g.address != null) addrEl.value = fmtHex(g.address);
+  note.textContent = `${fmtSize(div._data.length)} · ${g.why}`;
+}
+function refreshAdvAddresses() { document.querySelectorAll(".adv-row").forEach(fillAdvAddress); }
+function advFiles() {
+  const out = [];
+  for (const div of document.querySelectorAll(".adv-row")) {
+    if (!div._data) continue;
+    const s = div.querySelector("input[type=text]").value.trim();
+    if (!/^(0x[0-9a-f]+|\d+)$/i.test(s)) continue;
+    out.push({ data: div._data, address: Number(s), label: div._name });
+  }
+  return out;
+}
+$("btnAdvAdd").onclick = addAdvRow;
+addAdvRow(); addAdvRow(); addAdvRow(); addAdvRow();
+$("btnAdv").onclick = async () => {
+  if (busy) return;
+  const parts = advFiles().sort((a, b) => a.address - b.address);
+  ui = { status: "advStatus", prog: "progAdv" };
+  for (const p of parts) if (p.address % 4096) { setStatus(`${p.label}: address ${fmtHex(p.address)} isn't a multiple of 0x1000.`, "err"); return; }
+  for (let i = 1; i < parts.length; i++) {
+    const prev = parts[i - 1];
+    if (prev.address + prev.data.length > parts[i].address) {
+      setStatus(`${prev.label} (ends ${fmtHex(prev.address + prev.data.length)}) overlaps ${parts[i].label} at ${fmtHex(parts[i].address)}.`, "err"); return;
+    }
+  }
+  const eraseAll = $("advErase").checked;
+  if (!confirm("Write:\n" + parts.map((p) => `${fmtHex(p.address)}  ${p.label}`).join("\n") + (eraseAll ? "\n\nThe whole flash is erased first." : ""))) return;
+  await runJob({ status: "advStatus", prog: "progAdv" }, `${parts.length} file(s)`, async (s) => {
+    for (const p of parts) {
+      const a = analyzeImage(p.data);
+      if (a.chipId != null && a.chipId !== s.info.imageId && (a.kind === "app" || a.kind === "bootloader" || a.kind === "full"))
+        throw new Error(`${p.label} is for ${chipNameFromId(a.chipId)}, but the board is ${s.info.name}. Nothing was written.`);
+    }
+    setStatus(eraseAll ? "Erasing, then installing…" : "Installing…");
+    await writeParts(parts, { eraseAll, prog: "progAdv" });
+  });
+};
+
+// ---------------------------------------------------------------- erase
 $("btnErase").onclick = async () => {
   if (busy) return;
-  if (!confirm("Erase the whole flash? You must install the firmware again afterwards.")) return;
-  ui = { status: "eraseStatus", prog: "prog" };
+  if (!confirm("Erase the whole flash? Everything on the board is deleted, and you must install a firmware again afterwards.")) return;
+  ui = { status: "eraseStatus", prog: null };
   setBusy(true);
   try {
-    await withLoader(async (loader) => {
-      setStatus("Erasing… (can take up to a minute)");
-      await loader.eraseFlash();
-    });
-    setStatus("Flash erased. Now install the latest firmware.", "ok");
+    await connect();
+    setStatus("Erasing… (can take up to a minute or two)");
+    await session.loader.eraseFlash();
+    setStatus("Flash erased. Now install a full firmware.", "ok");
   } catch (e) {
-    setStatus("Failed: " + e.message, "err");
+    setStatus("Failed: " + errText(e), "err");
+    await disconnect();
   } finally {
     setBusy(false);
   }
@@ -335,14 +732,17 @@ $("btnErase").onclick = async () => {
 async function startLog() {
   if (busy || monitor) return;
   try {
-    const port = await pickPort();
-    await port.open({ baudRate: 115200 });
+    if (session) await disconnect({ reset: true });
+    const port = await getPort();
+    await port.open({ baudRate: parseInt($("logBaud").value, 10) });
+    // Release BOOT/RESET lines so the board runs normally (some adapters assert them on open).
+    try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (_) {}
     const reader = port.readable.getReader();
     monitor = { port, reader };
     $("btnStop").disabled = false;
     $("btnReset").disabled = false;
-    setBusy(false);
-    appendLog("\n[flasher] log started\n");
+    refreshButtons();
+    appendLog(`\n[flasher] log started at ${$("logBaud").value} baud\n`);
     const dec = new TextDecoder();
     while (monitor) {
       const { value, done } = await reader.read();
@@ -350,36 +750,36 @@ async function startLog() {
       if (value) appendLog(dec.decode(value, { stream: true }));
     }
   } catch (e) {
-    if (monitor || !String(e).includes("abort")) appendLog(`\n[flasher] log stopped: ${e.message || e}\n`);
+    if (monitor || !String(e).includes("abort")) appendLog(`\n[flasher] log stopped: ${errText(e)}\n`);
   } finally {
     await stopLog();
   }
 }
-
 async function stopLog() {
   const m = monitor;
   monitor = null;
   $("btnStop").disabled = true;
   $("btnReset").disabled = true;
-  if (!m) { setBusy(busy); return; }
-  try { await m.reader.cancel(); } catch (e) {}
-  try { m.reader.releaseLock(); } catch (e) {}
-  try { await m.port.close(); } catch (e) {}
-  setBusy(busy);
+  if (m) {
+    try { await m.reader.cancel(); } catch (_) {}
+    try { m.reader.releaseLock(); } catch (_) {}
+    try { await m.port.close(); } catch (_) {}
+  }
+  refreshButtons();
 }
-
 $("btnLog").onclick = startLog;
 $("btnStop").onclick = stopLog;
 $("btnReset").onclick = async () => {
   if (!monitor) return;
-  // Pulse the reset line (RTS) with BOOT (DTR) released: normal restart.
+  // Pulse RESET (RTS) with BOOT (DTR) released: a normal restart, for both
+  // USB-UART boards and native USB-Serial/JTAG.
   try {
     await monitor.port.setSignals({ dataTerminalReady: false, requestToSend: true });
     await sleep(120);
     await monitor.port.setSignals({ dataTerminalReady: false, requestToSend: false });
     appendLog("\n[flasher] restart requested\n");
   } catch (e) {
-    appendLog(`\n[flasher] restart failed: ${e.message}\n`);
+    appendLog(`\n[flasher] restart failed: ${errText(e)}\n`);
   }
 };
 $("btnCopy").onclick = async () => {
@@ -391,12 +791,22 @@ $("btnSave").onclick = () => {
   const blob = new Blob([logEl.textContent], { type: "text/plain" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "booster-log-" + new Date().toISOString().replace(/[:.]/g, "-") + ".txt";
+  a.download = "esp32-log-" + new Date().toISOString().replace(/[:.]/g, "-") + ".txt";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
+$("btnClear").onclick = () => { logEl.textContent = ""; };
 
-loadManifest();
+// A board unplugged mid-session: drop the stale connection.
+if ("usb" in navigator) navigator.usb.addEventListener("disconnect", (ev) => {
+  if (session && rawDevice && ev.device === rawDevice && !busy) {
+    disconnect();
+    setStatus("Board unplugged.", "", "connStatus");
+  }
+});
+
+loadCatalog();
+refreshButtons();
 </script>
 </body>
 </html>

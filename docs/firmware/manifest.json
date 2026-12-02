@@ -1,8 +1,14 @@
 {
-  "version": "1.3.0",
-  "date": "2026-12-02",
-  "merged": "booster-display-v1.3.0-esp32c3-MERGED-USB-0x0.bin",
-  "wifi": "booster-display-v1.3.0-esp32c3-WIFI-PAGE-ONLY.bin",
-  "appBytes": 1097568,
-  "slotBytes": 1310720
+  "builds": [
+    {
+      "name": "Booster display",
+      "board": "ESP32-C3 Super Mini + Super Starter booster display",
+      "chip": "ESP32-C3",
+      "version": "1.3.0",
+      "date": "2026-12-02",
+      "file": "booster-display-v1.3.0-esp32c3-MERGED-USB-0x0.bin",
+      "wifiFile": "booster-display-v1.3.0-esp32c3-WIFI-PAGE-ONLY.bin",
+      "notes": "Redesigned screen, details page, data drop fix"
+    }
+  ]
 }
