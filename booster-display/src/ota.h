@@ -9,7 +9,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "1.2.3"
+#define FW_VERSION "1.2.4"
 
 void otaSetup();             // call at the start of setup()
 void otaLoop();              // call at the start of every loop()

@@ -15,6 +15,19 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Bump `FW_VERSION` in `src/ota.h` for every release.
 - Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
 
+## Field test 4 and v1.2.4: ROOT CAUSE FOUND (my bug)
+- v1.2.3 was installed **over Wi-Fi OTA** (the screen shows `v1.2.3 app1`), so the OTA path works end to end.
+- Breadcrumb: `534 START r0/0 4294964…`. The seconds value is a wrapped negative number, so "link lost" fired in the same `loop()` pass as the connect.
+- Cause:
+  - `loop()` read `connected` at the top, then `connectBooster()` connected, then the link-lost check used the stale `false`
+  - it marked the link lost while it was really up, so the next attempt got `conn err 16`
+  - `resetBleStack()` then cut the real link, which showed as reason 534
+- So the booster has been accepting connections all along.
+- v1.2.4 fixes:
+  - `connected` and `now` are re-read before the link checks
+  - the stack is never reset while a link is up; a live link is closed cleanly instead
+- App 1,069,680 bytes (81 %).
+
 ## Field test 3 and v1.2.3: link drops with 534
 - In the car with v1.2.2, the board **connects** but then drops with `link lost 534` (0x216 = HCI 0x16, terminated by the **local** host). The next attempt gives `conn err 16`, which the stack reset clears.
 - Indoors, far from the car: `conn err 13` (timeout, booster out of range). Expected.

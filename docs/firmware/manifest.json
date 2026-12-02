@@ -1,8 +1,8 @@
 {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "date": "2026-12-02",
-  "merged": "booster-display-v1.2.3-esp32c3-MERGED-USB-0x0.bin",
-  "wifi": "booster-display-v1.2.3-esp32c3-WIFI-PAGE-ONLY.bin",
-  "appBytes": 1069648,
+  "merged": "booster-display-v1.2.4-esp32c3-MERGED-USB-0x0.bin",
+  "wifi": "booster-display-v1.2.4-esp32c3-WIFI-PAGE-ONLY.bin",
+  "appBytes": 1069680,
   "slotBytes": 1310720
 }

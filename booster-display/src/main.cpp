@@ -744,11 +744,13 @@ void loop() {
           errHistory = "";
         } else {
           failedConnects++;
-          if (client && client->isConnected()) client->disconnect();
-          writeChr = nullptr;
           // 6 = no free connection slot, 16 = client still "not disconnected":
-          // a stale connection is stuck in the stack. Reset Bluetooth to clear it.
-          if (lastErrCode == 6 || lastErrCode == 16) resetBleStack();
+          // a stale connection is stuck in the stack. Reset Bluetooth to clear
+          // it, but never while a live link is up (that used to cut it).
+          bool linkUp = client && client->isConnected();
+          if (linkUp) client->disconnect();  // clean close, then retry
+          writeChr = nullptr;
+          if ((lastErrCode == 6 || lastErrCode == 16) && !linkUp) resetBleStack();
           // Back off: 5 s, then 15 s, then 60 s (lets the phone app connect).
           // Scan between attempts so broadcast data keeps updating; back off
           // further after repeated failures (also gives the phone app a chance).
@@ -798,6 +800,11 @@ void loop() {
     }
   }
 
+  // Re-read the link state: connectBooster() above may have just connected,
+  // and the value read at the top of loop() would wrongly say "not connected"
+  // (that stale value used to tear down every fresh connection).
+  now = millis();
+  connected = client && client->isConnected();
   if ((linkState == HANDSHAKE || linkState == LIVE) && connected)
     linkMtu = client->getMTU();  // track MTU exchange result
   if (linkState == HANDSHAKE || linkState == LIVE) {
