@@ -60,7 +60,8 @@ static const NimBLEUUID NOTIFY_UUID("fff4");
 
 static const uint32_t CONNECT_TIMEOUT_MS = 10000;  // NimBLE 2.x: milliseconds
 static const uint32_t STALE_MS = 8000;
-static const uint32_t BROADCAST_STALE_MS = 30000;
+static const uint32_t BROADCAST_STALE_MS = 30000;     // after this: dim "old" values
+static const uint32_t BROADCAST_FORGET_MS = 900000;   // after this: show dashes
 
 // ----------------------------------------------------------------------------
 // State
@@ -116,6 +117,7 @@ static uint32_t hsDeadline = 0;
 static uint32_t nextConnectAt = 0;
 static uint32_t lastLiveRequest = 0;
 static int failedConnects = 0;
+static String lastError = "";  // shown on screen under the status line
 static float fwVersion = 0;
 static bool boosterAsksGenuine = false;  // version reply byte 5 == 00
 static bool genuineSent = false;
@@ -291,13 +293,16 @@ static bool connectBooster() {
   Serial.printf("[ble] connecting to %s (type %d)\n", addr.toString().c_str(),
                 addr.getType());
   if (!client->connect(addr, true, false, true)) {
-    Serial.printf("[ble] connect failed, error %d\n", client->getLastError());
+    int err = client->getLastError();
+    Serial.printf("[ble] connect failed, error %d\n", err);
+    lastError = "connect err " + String(err);
     return false;
   }
 
   NimBLERemoteService *svc = client->getService(SVC_UUID);
   if (!svc) {
     Serial.println("[ble] service FFF0 not found");
+    lastError = "no FFF0 service";
     client->disconnect();
     return false;
   }
@@ -305,12 +310,14 @@ static bool connectBooster() {
   writeChr = svc->getCharacteristic(WRITE_UUID);
   if (!notifyChr || !writeChr) {
     Serial.println("[ble] FFF3/FFF4 not found");
+    lastError = "no FFF3/FFF4";
     client->disconnect();
     writeChr = nullptr;
     return false;
   }
   if (!notifyChr->subscribe(true, onNotify, true)) {
     Serial.println("[ble] enabling FFF4 notifications failed");
+    lastError = "notify err " + String(client->getLastError());
     client->disconnect();
     writeChr = nullptr;
     return false;
@@ -542,7 +549,7 @@ static void drawStatic() {
 }
 
 struct Shown {
-  String carV, carP, carS, stV, stP, stS, temp, status;
+  String carV, carP, carS, stV, stP, stS, temp, status, err;
   int carGauge = -1, stGauge = -1;
   uint16_t carGaugeCol = 0, stGaugeCol = 0;
 } shown;
@@ -566,23 +573,30 @@ static void render() {
   uint32_t now = millis();
   bool liveFresh = d.valid && linkState == LIVE && now - d.at < STALE_MS;
   bool advFresh = a.valid && now - a.at < BROADCAST_STALE_MS;
+  bool advOld = a.valid && !advFresh && now - a.at < BROADCAST_FORGET_MS;
 
-  // Car side: live data first, broadcast data as fallback.
-  bool carOk = liveFresh || advFresh;
+  // Car side: live data first, broadcast data as fallback, then last known
+  // broadcast values (dimmed) for up to 15 minutes.
+  bool carOk = liveFresh || advFresh || advOld;
   int carPct = liveFresh ? d.carPct : a.carPct;
   uint16_t carCV = liveFresh ? d.carCentiV : a.carCentiV;
   int carSt = liveFresh ? d.carStatus : a.carStatus;
   uint16_t carCol = carOk ? (carCV < 1200 ? C_RED : carCV < 1240 ? C_ORANGE : C_GREEN)
                           : C_DIM;
+  if (advOld && !liveFresh) carCol = C_LABEL;
 
   field(shown.carV, carOk ? volts(carCV) : String("--.--"), 66, 76, 3, carCol, 100);
   field(shown.carP, carOk ? String(carPct) + "%" : String("--%"), 66, 120, 3,
-        carOk ? pctColor(carPct) : C_DIM, 96);
-  field(shown.carS, carOk ? String(carStatusText(carSt)) : String(""), 66, 156, 1,
-        carStatusColor(carSt), 100);
+        carOk ? (advOld && !liveFresh ? C_LABEL : pctColor(carPct)) : C_DIM, 96);
+  String carStText = !carOk ? String("")
+                   : (advOld && !liveFresh)
+                       ? "LAST " + String((now - a.at) / 60000 + 1) + " MIN AGO"
+                       : String(carStatusText(carSt));
+  field(shown.carS, carStText, 66, 156, 1,
+        advOld && !liveFresh ? C_LABEL : carStatusColor(carSt), 100);
 
   int cg = carOk ? carPct : 0;
-  uint16_t cgc = carOk ? pctColor(carPct) : C_DIM;
+  uint16_t cgc = !carOk ? C_DIM : (advOld && !liveFresh) ? C_LABEL : pctColor(carPct);
   if (cg != shown.carGauge || cgc != shown.carGaugeCol) {
     shown.carGauge = cg;
     shown.carGaugeCol = cgc;
@@ -619,10 +633,15 @@ static void render() {
   uint16_t stc = C_ORANGE;
   if (liveFresh) { st = "LIVE"; stc = C_GREEN; }
   else if (advFresh && linkState != LIVE) {
-    st = CONNECT_FOR_LIVE ? "BROADCAST - " + statusLine : String("BROADCAST");
+    st = CONNECT_FOR_LIVE ? "BCAST | " + statusLine : String("BROADCAST");
     stc = C_CYAN;
   } else st = statusLine;
-  field(shown.status, st, 120, 202, 1, stc, 150);
+  if (st.length() > 24) st = st.substring(0, 24);
+  field(shown.status, st, 120, 200, 1, stc, 176);
+  // Second line: why the last connection attempt failed.
+  String err = (!liveFresh && lastError.length()) ? lastError : String("");
+  if (err.length() > 20) err = err.substring(0, 20);
+  field(shown.err, err, 120, 212, 1, C_RED, 140);
 }
 
 // ----------------------------------------------------------------------------
@@ -675,15 +694,18 @@ void loop() {
       } else if ((int32_t)(now - nextConnectAt) >= 0) {
         if (connectBooster()) {
           failedConnects = 0;
+          lastError = "";
         } else {
           failedConnects++;
           if (client && client->isConnected()) client->disconnect();
           writeChr = nullptr;
           // Back off: 5 s, then 15 s, then 60 s (lets the phone app connect).
-          uint32_t wait = failedConnects < 3 ? 5000 : failedConnects < 6 ? 15000 : 60000;
+          // Scan between attempts so broadcast data keeps updating; back off
+          // further after repeated failures (also gives the phone app a chance).
+          uint32_t wait = failedConnects < 3 ? 15000 : failedConnects < 6 ? 30000 : 60000;
           nextConnectAt = millis() + wait;
           linkState = BACKOFF;
-          setStatus("Retry in " + String(wait / 1000) + "s");
+          setStatus("retry in " + String(wait / 1000) + "s");
           startScan();
         }
       }
@@ -731,7 +753,8 @@ void loop() {
       writeChr = nullptr;
       linkState = BACKOFF;
       nextConnectAt = now + 5000;
-      setStatus("Link lost, retry 5s");
+      lastError = "link lost " + String(lastDisconnectReason);
+      setStatus("retry in 5s");
       startScan();
     } else if (linkState == HANDSHAKE) {
       setStatus("Waiting for data");

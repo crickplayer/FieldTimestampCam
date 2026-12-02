@@ -3,6 +3,17 @@
 ## Goal
 Show the battery info from a Leagend JS300 "Super Starter" (jump-start module installed in the car) on a 1.28" round GC9A01 240x240 SPI screen driven by an ESP32-C3 Super Mini. The data is what the "Super Starter" Android app shows (package `com.dc.js200`). The display must be read-only, with no start/boost or settings commands.
 
+## Field test 1 (in the car)
+- Broadcast decoding confirmed: the screen showed car 13.25 V / 82 % / NORMAL from adverts.
+- The connection attempt failed (status showed "Retry in 5s"); cause unknown, no serial log yet.
+- The values then vanished. Likely cause: connect attempts paused scanning, so the 30 s broadcast staleness timer cleared the display.
+- Fixes since then:
+  - last broadcast values are kept (dimmed, "LAST n MIN AGO") for 15 min
+  - scanning runs 15/30/60 s between connect attempts
+  - the failure reason (e.g. `connect err 13`, `no FFF0 service`, `notify err`, `link lost N`) is shown on a second status line
+  - the status text is clipped to fit
+- Next: read the on-screen error and/or capture the serial log; check whether the phone's Bluetooth was on (the booster allows one connection).
+
 ## Current status (2026-12-02)
 - Firmware builds and runs. The serial heartbeat confirmed the board runs.
 - Screen confirmed working **after fixing the wiring**. A screen test showed red/green/blue fills.
