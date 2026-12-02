@@ -129,3 +129,8 @@ It called `setConnectTimeout(5)`. In NimBLE-Arduino 2.x that value is in millise
 3. Confirm the SoC and serial number are unaffected: note the app SoC before, run the display, then check the app.
 4. If byte meanings look off against the app's screens, adjust `parseLive` and `decodeAdvert`.
 5. Possible extras: OBD2 via a Vgate iCar Pro WiFi adapter (the user owns one, but booster data is the priority), and an enclosure.
+
+## Later: update straight from the Galaxy Z Fold 7 over USB-C (user request)
+- Goal: plug the ESP32 into the Fold with a USB-C cable and flash it from the phone, without a laptop or Wi-Fi.
+- To check: whether Chrome on Android can use the board's native USB-JTAG/serial port (esptool-js needs Web Serial or WebUSB). If it can't, consider an Android app with USB-OTG serial flashing, or a native app (option B in HANDOFF-OTA-compatibility.md).
+- The MERGED-USB-0x0 file stays the file for this path.
