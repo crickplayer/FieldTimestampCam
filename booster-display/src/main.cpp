@@ -630,7 +630,8 @@ static void render() {
 // ----------------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
-  delay(300);
+  // Give a USB serial console up to 3 s to attach so the boot lines are seen.
+  for (uint32_t t0 = millis(); !Serial && millis() - t0 < 3000;) delay(10);
   Serial.println("\nSuper Starter display starting");
 
   rxQueue = xQueueCreate(16, sizeof(RxPacket));
@@ -735,6 +736,14 @@ void loop() {
     } else if (linkState == HANDSHAKE) {
       setStatus("Waiting for data");
     }
+  }
+
+  static uint32_t lastBeat = 0;
+  if (now - lastBeat > 5000) {
+    lastBeat = now;
+    Serial.printf("[alive] %lus status='%s' booster_seen=%s screen=ok\n",
+                  (unsigned long)(now / 1000), statusLine.c_str(),
+                  targetSeen ? "yes" : "no");
   }
 
   static uint32_t lastDraw = 0;
