@@ -15,6 +15,19 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Bump `FW_VERSION` in `src/ota.h` for every release.
 - Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
 
+## Enclosure v0.2 and firmware v1.3.1
+- `enclosure/booster_pod.scad` is a parametric OpenSCAD model; print-ready STLs are in `enclosure/stl/`. See `enclosure/README.md`.
+  - 66 mm gauge pod with "BATTERY MONITOR" engraved on the bezel (plus an optional AMS inlay).
+  - The display header is at the top.
+  - The ESP32 sits on the rear cap: components and buttons face the cap, USB-C exits the right side wall.
+  - The keyed twist-lock cap has a dovetail slot; the console stand (yaw 15 toward the driver, tilt 10) and the 17 mm ball mount carry the rail.
+  - All parts are checked watertight and sit on the bed.
+  - The first print is white PLA (fit test). The display dimensions are estimates, so print `fittest` first.
+- Firmware v1.3.1: **double-tap BOOT flips the image 180°** (saved in NVS, `Preferences` "ui"/"flip"), needed in the pod.
+  - Single tap = page; it's reported 400 ms after release so a double tap can be told apart.
+  - 1 s hold = Wi-Fi update.
+  - App 1,099,392 bytes (83 %).
+
 ## Field test 5 and v1.3.0: LIVE works; redesign
 - With v1.2.4 the display reaches **LIVE**: car 12.50 V / 58 % LOW, starter 14.80 V / 98 % IDLE, 43 °C.
 - The starter data dropped in and out: `NODATA r6/3 3s`. Same class of bug as before: in LIVE, `now - d.at` wrapped because packets processed after `now` was read set `d.at > now`. Fixed with `ageMs()`, which never wraps, used for every data-age check. The link-lost step label is now computed before `linkState` changes.

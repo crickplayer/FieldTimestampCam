@@ -69,10 +69,18 @@ const char *otaSlotName() {
 
 bool otaActive() { return active; }
 
-static bool shortPress = false;
+static bool shortPress = false;   // single tap (reported 400 ms after release)
+static bool doubleTap = false;
+static bool tapPending = false;
+static uint32_t lastTapAt = 0;
 bool otaTakeShortPress() {
   bool p = shortPress;
   shortPress = false;
+  return p;
+}
+bool otaTakeDoubleTap() {
+  bool p = doubleTap;
+  doubleTap = false;
   return p;
 }
 
@@ -308,12 +316,26 @@ void otaLoop() {
   }
 
   // BOOT held for 1 s: enter update mode, or leave it (reboot).
-  // A shorter tap (50-900 ms) is reported through otaTakeShortPress().
+  // Shorter taps (50-900 ms): single tap -> otaTakeShortPress(), two taps
+  // within 400 ms -> otaTakeDoubleTap().
   bool down = digitalRead(PIN_BOOT) == LOW;
+  // a tap with no second tap within 400 ms is a single tap
+  if (tapPending && !down && !bootDownAt && now - lastTapAt >= 400) {
+    tapPending = false;
+    shortPress = true;
+  }
   if (!down) {
     if (bootDownAt && !waitRelease) {
       uint32_t held = now - bootDownAt;
-      if (held >= 50 && held < 900 && !active) shortPress = true;
+      if (held >= 50 && held < 900 && !active) {
+        if (tapPending && now - lastTapAt < 400) {
+          tapPending = false;
+          doubleTap = true;
+        } else {
+          tapPending = true;
+          lastTapAt = now;
+        }
+      }
     }
     waitRelease = false;
     bootDownAt = 0;

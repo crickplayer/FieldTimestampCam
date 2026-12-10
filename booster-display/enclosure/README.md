@@ -1,45 +1,48 @@
-# Booster display pod (enclosure), concept v0.1
+# Booster display pod (enclosure), v0.2
 
-A round "gauge pod" for the 1.28" GC9A01 display, the ESP32-C3 Super Mini and the 7 dupont wires.
-It's designed for a Bambu Lab P1S. Status: **concept, not yet printed**. Measurements still need
-confirming (see below).
+A round "gauge pod" with **BATTERY MONITOR** engraved over the screen. It sits on a stand that turns it
+**15° towards the driver** and tilts it **10° back**. It holds the 1.28" GC9A01 display, the ESP32-C3
+Super Mini and the 7 dupont wires (knotted or loose). Designed for a Bambu Lab P1S.
 
-![concept](enclosure-concept.png)
+![v0.2](enclosure-v0.2.png)
 
-## Layout
-- **Shell:** 66 mm diameter, 46 mm deep.
-  - The front plate (2.4 mm) has a bevelled window that shows the whole 32.4 mm display area.
-  - The glass sits in a seat ring with a notch for the display's ribbon fold.
-- **Display:** mounted with its 7-pin header at the **top**. The firmware will rotate the image 180°.
-  - It is held from behind by a **retainer ring**: a C-ring that snaps past 4 bumps, leaving a gap for the header.
-- **ESP32-C3 Super Mini:** sits at the **bottom** on the rear cap, in a cradle (corner pads, a slot for the antenna end, hooks at the USB end).
-  - Its USB-C port lines up with an opening in the bottom wall, so the power cable exits underneath.
-- **Wires:** from the display header (top) they loop down the sides to the ESP32 (bottom).
-  - The route is ~70–76 mm between connector ends, which fits 6" duponts (twisted, or coiled loose).
-- **Rear cap:**
-  - twist-lock (3 lugs, no screws)
-  - BOOT plunger button (short tap = details page, 1 s hold = Wi-Fi update)
-  - RESET pinhole
-  - vent slots
-  - a dovetail rail for interchangeable mounts
-- **Mount adapter:** slides onto the dovetail. It has a 17 mm ball, the joint used by most car phone-mount bases (vent clips, dash suction, adhesive).
-  - Other adapters (flat adhesive foot, vent clip) can use the same rail.
+Status: **first print pending** (white PLA). The display dimensions are typical values, so print the
+`fittest` part first.
 
-## Printing (P1S)
-- Material: **PETG or ASA**. PLA softens around 55–60 °C, and a car dash gets hotter.
-- **Shell:** face-down on the plate (smooth front, no supports; the window bevel is 45°).
-- **Cap:** outside face down.
-- **Retainer and plunger:** flat.
-- **Ball mount:** on its side.
-- Settings: 0.2 mm layers, 3 walls, 15–20 % infill.
+## Files (`stl/`, already in print orientation, no supports unless noted)
+| File | What | Notes |
+|---|---|---|
+| `booster-pod-fittest.stl` | front 7 mm of the shell | ~15 min. Check the glass fits the seat, the window is centred, the text reads well |
+| `booster-pod-shell.stl` | main body | face down; the bed texture becomes the front finish |
+| `booster-pod-cap.stl` | rear cap with ESP32 cradle, button holes, vents, mount slot | outside face down |
+| `booster-pod-retainer.stl` | ring that holds the display | flat |
+| `booster-pod-button.stl` | BOOT plunger | print 2 (spare) |
+| `booster-pod-stand.stl` | angled console stand | foot down; VHB tape or Velcro underneath |
+| `booster-pod-text_inlay.stl` | the lettering only | optional, for a 2nd colour with an AMS: in Bambu Studio, select the shell, *Add part* this file (it lines up), set it to black |
+| `booster-pod-ballmount.stl` | 17 mm ball, for phone-mount bases | alternative to the stand; **needs supports** |
 
-## Before printing: confirm
-1. The display module's round PCB diameter, glass diameter and header-tab size (`glass_d`, `pcb_d`, `tab_w`, `tab_top`).
-2. Which side of the Super Mini has the BOOT/RESET buttons relative to the header pins.
-   - The concept assumes the buttons face the rear cap.
-   - If the buttons are on the pin side, the plunger becomes a longer guided pin, or the firmware gets a no-button update trigger.
-3. The mount style.
+Settings: 0.2 mm layers, 3 walls, 15 % infill.
+- **PLA** is fine for the test fit. A car parked in the sun gets hotter than 55–60 °C, so print the final version in **PETG or ASA**.
+- **Without an AMS:** go over the engraved letters with a black paint marker and wipe off the excess.
 
-## Files
-- `booster_pod.scad`: the parametric OpenSCAD model. Set `part=` to `shell`, `cap`, `retainer`, `button` or `ballmount` to export STLs.
-  - The pictures use `part=assembly|rear|exploded|xray` with `view_rot=[90,0,0]`.
+## Assembly
+1. Drop the display glass into the shell's seat with the **pin header at the top**, then press the retainer ring in until it clicks past the 4 bumps.
+2. Plug the 7 wires onto the display.
+3. Rear cap:
+   - Push a plunger through the hole **behind the ESP32's B (BOOT) button** from the inside, disc end inside.
+   - The other hole is RESET; use a toothpick for that one.
+4. ESP32 (chip, buttons and USB facing the cap):
+   - Slide the antenna end into the slot.
+   - Press the USB end down onto its pad. A dab of hot glue or foam tape keeps it put.
+   - Plug in the wires.
+5. Fit the cap. It only goes in one way. Twist ~25° until the USB-C socket lines up with the slot in the right side wall.
+6. Plug in USB-C from the right side.
+7. Slide the pod down onto the stand's rail, then stick the stand to the console.
+8. Firmware v1.3.1 or later: **double-tap BOOT** to flip the image 180° (the display sits upside down in the pod). It's remembered.
+
+## Changing the angle or fit (`booster_pod.scad`, OpenSCAD 2021+)
+- **Angle:** `yaw` (turn, default 15), `tilt` (lean back, default 10), `driver` (`"left"`/`"right"`), `lift` (gap under the pod).
+- **Display fit:** `glass_d`, `pcb_d`, `tab_w`, `tab_top`. Adjust these after the fit test.
+- **Label:** `label` (the text) and `label_size`.
+- **Exporting STLs:** `openscad -o x.stl -D 'part="shell"' booster_pod.scad` (and the same for `cap`, `retainer`, `button`, `stand`, `ballmount`, `text_inlay`, `fittest`).
+- **Pictures:** `part="stand_view"`, `"rear"`, `"xray"`, `"assembly"`, `"exploded"`.

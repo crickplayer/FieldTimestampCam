@@ -27,6 +27,13 @@
 #include "mbedtls/aes.h"
 #include "ota.h"  // Wi-Fi update: keep in every build
 #include "ui.h"   // screen drawing (also used by tools/ui-preview)
+#include <Preferences.h>
+
+// Screen upside down? The enclosure mounts the display with its header at the
+// top, so the image is flipped 180 degrees there. Double-tap BOOT to toggle;
+// the choice is saved in flash (NVS).
+static Preferences prefs;
+static bool screenFlip = false;
 
 // ----------------------------------------------------------------------------
 // User settings
@@ -685,7 +692,9 @@ void otaOnEnterUpdateMode() {
 void setup() {
   SPI.begin(PIN_SCK, -1, PIN_MOSI, PIN_CS);
   tft.begin(16000000);  // 16 MHz: reliable over jumper wires
-  tft.setRotation(0);
+  prefs.begin("ui", false);
+  screenFlip = prefs.getBool("flip", false);
+  tft.setRotation(screenFlip ? 2 : 0);
   uiDrawSplash(tft, "v" FW_VERSION);
 
   Serial.begin(115200);
@@ -849,6 +858,13 @@ void loop() {
 
   // Short BOOT tap: switch between gauges and details. Details go back to
   // the gauges after 30 s.
+  if (otaTakeDoubleTap()) {
+    screenFlip = !screenFlip;
+    prefs.putBool("flip", screenFlip);
+    tft.setRotation(screenFlip ? 2 : 0);
+    Serial.printf("[ui] screen flip %s\r\n", screenFlip ? "on" : "off");
+    render(true);
+  }
   if (otaTakeShortPress()) {
     uiPage ^= 1;
     uiPageAt = millis();
