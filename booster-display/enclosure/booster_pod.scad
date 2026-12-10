@@ -83,15 +83,22 @@ usb_z    = esp_comp_z - 1.6;              // USB-C socket centre height
 usb_w = 13.0;  usb_h = 7.4;               // slot for the plug grip (open at the rim)
 tongue_top = usb_z - usb_h / 2 - 0.2;     // cap tongue fills the slot below that
 
-// cap screws: 3 x M3 (8-10 mm, pan head or self-tapping) into bosses on the
-// shell wall. Angles avoid the USB slot, the ESP32, the vents and the mount rail.
+// cap screws: 3 PRINTED screws with a coarse round ("rope") thread that FDM
+// prints well (an M3's 0.5 mm pitch is finer than the nozzle). The matching
+// thread is modelled inside the bosses on the shell wall. Angles avoid the USB
+// slot, the ESP32, the vents and the mount rail.
 scr_ang = [45, 180, 315];
-scr_r   = 27.0;     // screw circle radius
-boss_d  = 7.0;
+scr_r   = 25.0;     // screw circle radius
+boss_d  = 10.0;
 boss_h  = 10;       // boss length from the cap's inner face
-pilot_d = 2.5;      // M3 self-tapping pilot (use 4.0 for an M3 heat-set insert)
-scr_d   = 3.4;      // clearance hole in the cap
-head_d  = 5.8;  head_h = 2.4;   // counterbore for the screw head
+th_r    = 2.3;      // thread core circle radius (screw)
+th_e    = 0.5;      // thread offset: major dia = 2*(th_r+th_e) = 5.6, depth 1.0
+th_p    = 2.0;      // pitch
+th_clr  = 0.35;     // radial clearance, screw to boss
+scr_len = 9;        // shank length under the head
+head_d  = 8.4;  head_h = 2.6;
+scr_d   = 2 * (th_r + th_e) + 0.6;   // clearance hole in the cap
+cb_d    = head_d + 0.8;  cb_h = head_h + 0.2;   // counterbore for the head
 
 // dovetail slot in the cap: 12 mm at the surface, 16 mm deep inside
 slot_top = 12;      // closed end (the mount's rail stops here)
@@ -154,6 +161,38 @@ module label3d(extra = 0) {
   translate([0, 0, -label_deep]) linear_extrude(label_deep + extra) accent2d();
 }
 
+// round thread: an off-centre circle twisted along z (right-hand)
+tw_k = 1;   // direction the profile turns per unit height (OpenSCAD twist < 0 = counter-clockwise)
+module rope_thread(r, h, phase = 0) {
+  rotate(phase) linear_extrude(height = h, twist = -360 * h / th_p, slices = ceil(16 * h / th_p), convexity = 6)
+    translate([th_e, 0]) circle(r = r, $fn = 40);
+}
+// printed screw, head down at z = 0 (print orientation)
+module screw() {
+  difference() {
+    union() {
+      cylinder(d = head_d, h = head_h, $fn = 48);
+      translate([0, 0, head_h - 0.01]) intersection() {
+        rope_thread(th_r, scr_len);
+        // tapered tip so it starts easily
+        cylinder(r1 = th_r + th_e + 0.1, r2 = th_r + th_e + 0.1, h = scr_len - 1, $fn = 40);
+      }
+      translate([0, 0, head_h + scr_len - 1.02]) intersection() {
+        rotate(tw_k * 360 * (scr_len - 1) / th_p) rope_thread(th_r, 1);
+        cylinder(r1 = th_r + th_e, r2 = th_r - th_e, h = 1, $fn = 40);
+      }
+    }
+    translate([-head_d / 2 - 1, -0.7, -0.01]) cube([head_d + 2, 1.4, 1.3]);   // screwdriver / coin slot
+  }
+}
+// where a screw sits in the assembled pod (head in the cap's counterbore)
+scr_z0 = -depth + cb_h - head_h;          // head bottom (outer face of the head)
+module screw_placed(a) {
+  // phase so the screw's thread lines up with the boss thread at this height
+  rotate(a) translate([scr_r, 0, scr_z0 + head_h])
+    rotate(tw_k * 360 * ((scr_z0 + head_h) - z_cap_inner) / th_p) translate([0, 0, -head_h]) screw();
+}
+
 // ================================================================== shell ===
 module shell_body() {
   hull() {
@@ -192,10 +231,11 @@ module shell() {
   // (the shell prints face down, so the boss hangs from the wall)
   for (a = scr_ang) rotate(a) difference() {
     hull() {
-      translate([scr_r, 0, z_cap_inner]) cylinder(d = boss_d, h = boss_h);
+      translate([scr_r, 0, z_cap_inner]) cylinder(d = boss_d, h = boss_h, $fn = 48);
       translate([Ri - 0.5, -boss_d / 2, z_cap_inner]) cube([0.6, boss_d, boss_h + (Ri - scr_r + boss_d / 2)]);
     }
-    translate([scr_r, 0, z_cap_inner - 1]) cylinder(d = pilot_d, h = boss_h);
+    translate([scr_r, 0, z_cap_inner - 0.01]) rope_thread(th_r + th_clr, boss_h - 1);
+    translate([scr_r, 0, z_cap_inner - 0.01]) cylinder(r1 = th_r + th_e + th_clr + 0.6, r2 = th_r + th_e + th_clr - 0.4, h = 1, $fn = 40);  // lead-in
   }
   // 4 snap bumps hold the retainer ring behind the PCB
   for (a = [45, 135, 225, 315]) rotate(a)
@@ -247,8 +287,8 @@ module cap() {
     }
     // screw holes with counterbores on the outside
     for (a = scr_ang) rotate(a) translate([scr_r, 0, -depth - 1]) {
-      cylinder(d = scr_d, h = cap_t + 2);
-      cylinder(d = head_d, h = head_h + 1);
+      cylinder(d = scr_d, h = cap_t + 2, $fn = 40);
+      cylinder(d = cb_d, h = cb_h + 1, $fn = 48);
     }
     // room for the plug's grip above the tongue
     translate([esp_x1 + 1.2, -usb_w / 2, tongue_top]) cube([10, usb_w, 10]);
@@ -451,6 +491,8 @@ else if (part == "shell") {
 } else if (part == "button") {
   translate([0, 0, esp_comp_z - 1.5]) rotate([180, 0, 0])
     translate([-btn_a[0], -btn_a[1], 0]) button();     // disc down
+} else if (part == "screw") {
+  screw();                                             // head down
 } else if (part == "stand") {
   stand();                                             // foot down
 } else if (part == "ballmount") {

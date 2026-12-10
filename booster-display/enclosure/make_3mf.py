@@ -1,10 +1,10 @@
 """Pack the enclosure STLs into 3MF files for Bambu Studio (256 x 256 plate).
 
   booster-pod-all-parts.3mf  one plate: shell + green accent inlay (one object,
-                             two parts), cap, retainer, 2 buttons, stand
+                             two parts), cap, retainer, 2 buttons, stand, 6 screws
   booster-pod-fittest.3mf    the 15-minute fit check, with its inlay
   booster-pod-v0.4-reprint.3mf  only the parts that changed in v0.4 (shell +
-                             inlay, cap, retainer, 2 plungers): the stand
+                             inlay, cap, retainer, 2 plungers, 6 screws): the stand
                              from earlier prints still fits
 
 Usage: python make_3mf.py   (needs trimesh; run from this folder)
@@ -80,7 +80,7 @@ write_3mf('booster-pod-all-parts.3mf', [
     ('BOOT button (white)', [('button', load('button'))], (125, 140)),
     ('BOOT button spare (white)', [('button', load('button'))], (140, 140)),
     ('Stand (GREEN)', [('stand', load('stand'))], (60, 175)),
-])
+] + [('Cap screw %d (white)' % (i + 1), [('screw', load('screw'))], (150 + 12 * i, 205)) for i in range(6)])
 write_3mf('booster-pod-fittest.3mf', [
     ('Fit test (white) + accents (GREEN)', [('fit test - white', load('fittest')),
                                             ('accent inlay - GREEN', inlay)], (128, 128)),
@@ -92,5 +92,5 @@ write_3mf('booster-pod-v0.4-reprint.3mf', [
     ('Retainer ring (white)', [('retainer', load('retainer'))], (100, 170)),
     ('BOOT button (white)', [('button', load('button'))], (170, 150)),
     ('BOOT button spare (white)', [('button', load('button'))], (185, 150)),
-])
+] + [('Cap screw %d (white)' % (i + 1), [('screw', load('screw'))], (150 + 12 * i, 205)) for i in range(6)])
 print('written')
