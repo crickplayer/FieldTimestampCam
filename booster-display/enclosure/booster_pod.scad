@@ -11,7 +11,7 @@
 //     pin tab), so it can't shift or turn; the retainer ring clamps it.
 //   * ESP32 clips into the cap: USB end under two hooks, antenna end under a
 //     springy latch. The cap PUSHES straight in (no twist): a tongue keys it
-//     to the USB slot in the side wall, 3 snap fingers click into a groove.
+//     to the USB slot in the side wall, 3 M3 screws hold it (bosses in the shell).
 //   * Rear cap: two button holes (BOOT plunger + RESET), vents, and a
 //     dovetail SLOT (open at the bottom) for the mounts.
 //   * Mounts carry the matching rail and slide up into the slot:
@@ -83,11 +83,15 @@ usb_z    = esp_comp_z - 1.6;              // USB-C socket centre height
 usb_w = 13.0;  usb_h = 7.4;               // slot for the plug grip (open at the rim)
 tongue_top = usb_z - usb_h / 2 - 0.2;     // cap tongue fills the slot below that
 
-// push-on cap: 3 snap fingers, bumps click into a groove in the shell
-snap_ang = [90, 205, 315];
-snap_w   = 9;       // finger width (mm along the wall)
-snap_h   = 9;       // finger height above the cap's inner face
-snap_z   = z_cap_inner + snap_h - 1.6;    // bump / groove centre
+// cap screws: 3 x M3 (8-10 mm, pan head or self-tapping) into bosses on the
+// shell wall. Angles avoid the USB slot, the ESP32, the vents and the mount rail.
+scr_ang = [45, 180, 315];
+scr_r   = 27.0;     // screw circle radius
+boss_d  = 7.0;
+boss_h  = 10;       // boss length from the cap's inner face
+pilot_d = 2.5;      // M3 self-tapping pilot (use 4.0 for an M3 heat-set insert)
+scr_d   = 3.4;      // clearance hole in the cap
+head_d  = 5.8;  head_h = 2.4;   // counterbore for the screw head
 
 // dovetail slot in the cap: 12 mm at the surface, 16 mm deep inside
 slot_top = 12;      // closed end (the mount's rail stops here)
@@ -167,8 +171,6 @@ module shell() {
       cylinder(d1 = win_d, d2 = win_d + 2 * front_t + 0.02, h = front_t + 0.02);
     // engraved label
     label3d(1);
-    // snap groove for the cap's fingers (45 degree faces print cleanly)
-    translate([0, 0, snap_z]) rotate_extrude() polygon([[Ri - 0.1, -1.6], [Ri + 0.8, -0.7], [Ri + 0.8, 0.7], [Ri - 0.1, 1.6]]);
     // USB-C slot in the right wall, open at the back rim (the cap slides in
     // straight, its tongue fills the slot below the plug)
     translate([Ri - 1.5, 0, 0]) hull() {
@@ -176,8 +178,8 @@ module shell() {
       for (y = [-1, 1]) translate([0, y * (usb_w / 2 - 1.5), usb_z + usb_h / 2 - 1.5])
         rotate([0, 90, 0]) cylinder(r = 1.5, h = wall + 3, $fn = 24);
     }
-    // pry notch on the left rim (coin / fingernail to pop the cap off)
-    translate([-R - 1, -4, -depth - 1]) cube([wall + 2, 8, 2.2]);
+    // pry notch on the rim (coin / fingernail to lift the cap off)
+    rotate(135) translate([R - wall - 1, -4, -depth - 1]) cube([wall + 2, 8, 2.2]);
   }
   // display bed: pocket shaped like the whole module (glass, round PCB and pin tab)
   difference() {
@@ -185,6 +187,15 @@ module shell() {
     translate([0, 0, z_pcb_back - 1]) cylinder(d = glass_d + 2 * clr, h = glass_t + pcb_t + 2);
     translate([0, 0, z_pcb_back - 1]) linear_extrude(pcb_t + 1) pcb2d(clr);
     translate([-8, glass_d / 2 - 2, z_pcb_back - 1]) cube([16, 8, glass_t + pcb_t + 2]);  // ribbon fold
+  }
+  // screw bosses for the cap; the sloped underside prints without supports
+  // (the shell prints face down, so the boss hangs from the wall)
+  for (a = scr_ang) rotate(a) difference() {
+    hull() {
+      translate([scr_r, 0, z_cap_inner]) cylinder(d = boss_d, h = boss_h);
+      translate([Ri - 0.5, -boss_d / 2, z_cap_inner]) cube([0.6, boss_d, boss_h + (Ri - scr_r + boss_d / 2)]);
+    }
+    translate([scr_r, 0, z_cap_inner - 1]) cylinder(d = pilot_d, h = boss_h);
   }
   // 4 snap bumps hold the retainer ring behind the PCB
   for (a = [45, 135, 225, 315]) rotate(a)
@@ -230,21 +241,14 @@ module cap() {
         translate([Ri - 2, -usb_w / 2 + clr, -depth]) cube([wall + 3, usb_w - 2 * clr, tongue_top - (-depth)]);
         translate([0, 0, -depth]) cylinder(r = R, h = cap_t);
       }
-      // snap fingers with click bumps
-      for (a = snap_ang) rotate(a) intersection() {
-        translate([0, 0, z_cap_inner - 0.01]) difference() {
-          union() {
-            cylinder(r = Ri - clr, h = snap_h);
-            translate([0, 0, snap_z - z_cap_inner]) rotate_extrude()
-              polygon([[Ri - clr - 1, -1.2], [Ri + 0.45, -0.35], [Ri + 0.45, 0.2], [Ri - clr - 1, 1.3]]);
-          }
-          translate([0, 0, -1]) cylinder(r = Ri - clr - 1.3, h = snap_h + 2);
-        }
-        translate([0, -snap_w / 2, z_cap_inner - 1]) cube([R + 2, snap_w, snap_h + 2]);
-      }
       esp_clip_add();
       // button guide tubes
       for (p = [btn_a, btn_b]) translate([p[0], p[1], z_cap_inner]) cylinder(d = 5.0, h = 1.0);
+    }
+    // screw holes with counterbores on the outside
+    for (a = scr_ang) rotate(a) translate([scr_r, 0, -depth - 1]) {
+      cylinder(d = scr_d, h = cap_t + 2);
+      cylinder(d = head_d, h = head_h + 1);
     }
     // room for the plug's grip above the tongue
     translate([esp_x1 + 1.2, -usb_w / 2, tongue_top]) cube([10, usb_w, 10]);

@@ -11,7 +11,7 @@ Super Mini and the 7 dupont wires. Designed for a Bambu Lab P1S.
 | Problem with v0.3 | v0.4 fix |
 |---|---|
 | Nothing held the ESP32 on the cap | The board **clips in**. Its USB end slides under 2 hooks beside the socket, then the antenna end presses down past a spring latch. Push the latch back with a fingernail to release it |
-| Twist-lock cap: had to twist with the wires inside and line the USB up by eye | The cap **pushes straight in**. A tongue on the cap fits the USB slot, so it only goes in one way and the USB is always lined up. 3 snap fingers click into a groove. To open it, put a coin in the notch on the left rim and pry |
+| Twist-lock cap: had to twist with the wires inside and line the USB up by eye | The cap **pushes straight in**. A tongue on the cap fits the USB slot, so it only goes in one way and the USB is always lined up. **3 M3 screws** hold it, in recessed holes on the back that thread into bosses inside the shell. A notch on the rim (upper left) helps lift the cap off |
 | The display only sat on a ring around the glass | The pocket is shaped like the **whole module**: glass, round board and the pin tab. It can't slide or turn, and the retainer ring now also presses on the sides of the tab |
 | USB plug might not reach the socket through the wall | The slot is 13 × 7.4 mm, so the plug's grip goes into the wall |
 | Button holes were in the wrong place | Re-measured from photos of the board: BOOT and RST sit side by side just past the USB socket. The holes moved there and are marked **B** and **R** on the outside. The plunger is thinner |
@@ -26,12 +26,14 @@ Super Mini and the 7 dupont wires. Designed for a Bambu Lab P1S.
 | `booster-pod-all-parts.3mf` | everything on one plate (shell + inlay, cap, retainer, 2 buttons, stand) | for a fresh build |
 | `booster-pod-fittest.3mf` | front 8 mm of the shell | ~15 min. Check the display drops into the pocket |
 | `stl/booster-pod-shell.stl` | main body | face down |
-| `stl/booster-pod-cap.stl` | rear cap with the ESP32 clip, snap fingers, USB tongue, button holes, vents, mount slot | outside face down, no supports |
+| `stl/booster-pod-cap.stl` | rear cap with the ESP32 clip, 3 screw holes, USB tongue, button holes, vents, mount slot | outside face down, no supports |
 | `stl/booster-pod-retainer.stl` | ring that clamps the display | flat |
 | `stl/booster-pod-button.stl` | BOOT plunger | print 2 (spare) |
 | `stl/booster-pod-stand.stl` | angled console stand (`-console-30deg` = steeper) | foot down; VHB tape or Velcro underneath |
 | `stl/booster-pod-accent_inlay.stl` | the green accents (0.6 mm) | part of the shell object in the 3MFs |
 | `stl/booster-pod-ballmount.stl` | 17 mm ball, for phone-mount bases | alternative to the stand; **needs supports** |
+
+**Hardware:** 3 × **M3 × 8 or M3 × 10** screws, pan head or self-tapping. They cut their own thread in the 2.5 mm pilot holes; don't overtighten in PLA. For heat-set inserts, set `pilot_d = 4.0` in the `.scad` file.
 
 Settings: 0.2 mm layers, 3 walls, 15 % infill, no supports (except the ball mount).
 - **PLA** is fine for the test fit. A car parked in the sun gets hotter than 55–60 °C, so print the final version in **PETG or ASA**.
@@ -47,7 +49,7 @@ Settings: 0.2 mm layers, 3 walls, 15 % infill, no supports (except the ball moun
    - Press the other end (antenna end) down until the spring latch clicks over it.
    - **First** push a plunger into the hole marked **B** (BOOT) from the inside, disc end inside, flat side of the disc towards the USB tongue. The **R** hole is RESET (toothpick).
 3. **Wires:** plug all 7 in (same colours as before). Let the loop sit in the upper half, away from the USB side.
-4. **Close it:** line up the cap's tongue with the USB slot and push it straight in until it clicks.
+4. **Close it:** line up the cap's tongue with the USB slot, push the cap straight in, and drive in the 3 M3 screws until they're snug.
 5. Plug in USB-C from the right side. Slide the pod down onto the stand's rail and stick the stand to the console.
 6. Firmware v1.3.1 or later: **double-tap BOOT** to flip the image 180° (the display sits upside down in the pod). It's remembered.
 

@@ -24,8 +24,8 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Display: the pocket is now the full module outline (`pcb2d()`: round PCB + tab, depth glass_t + pcb_t). The retainer's header gap is 20 wide, so it presses the sides of the tab.
 - Cap:
   - **Push-on** now: the tongue fills the USB slot, which is open at the rim (13 × 7.4 with rounded corners), and keys the cap.
-  - 3 snap fingers (`snap_ang` 90/205/315) click into a 45° groove at `snap_z`.
-  - Pry notch on the left rim.
+  - Held by 3 M3 screws (user's choice over snaps): `scr_ang` 45/180/315 at r 27; shell bosses d7 × 10 with a 45° wedge to the wall (prints without supports), pilot 2.5 (4.0 for inserts); cap holes 3.4 with a 5.8 × 2.4 counterbore.
+  - Pry notch on the rim at 135°.
 - ESP32 clip:
   - 2 fixed hooks at the USB end, at |y| ≈ 5.45, between the socket and the header rows (lip 0.9).
   - A spring beam latch at the antenna end, anchored by a post at y = −11.
