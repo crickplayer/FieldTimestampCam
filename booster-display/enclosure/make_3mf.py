@@ -3,6 +3,9 @@
   booster-pod-all-parts.3mf  one plate: shell + green accent inlay (one object,
                              two parts), cap, retainer, 2 buttons, stand
   booster-pod-fittest.3mf    the 15-minute fit check, with its inlay
+  booster-pod-v0.4-reprint.3mf  only the parts that changed in v0.4 (shell +
+                             inlay, cap, retainer): the stand and buttons
+                             from earlier prints still fit
 
 Usage: python make_3mf.py   (needs trimesh; run from this folder)
 """
@@ -81,5 +84,11 @@ write_3mf('booster-pod-all-parts.3mf', [
 write_3mf('booster-pod-fittest.3mf', [
     ('Fit test (white) + accents (GREEN)', [('fit test - white', load('fittest')),
                                             ('accent inlay - GREEN', inlay)], (128, 128)),
+])
+write_3mf('booster-pod-v0.4-reprint.3mf', [
+    ('Pod shell (white) + accents (GREEN)', [('shell - white', load('shell')),
+                                             ('accent inlay - GREEN', inlay)], (60, 70)),
+    ('Rear cap (white)', [('cap', load('cap'))], (140, 70)),
+    ('Retainer ring (white)', [('retainer', load('retainer'))], (100, 170)),
 ])
 print('written')

@@ -15,6 +15,28 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Bump `FW_VERSION` in `src/ota.h` for every release.
 - Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
 
+## Enclosure v0.4 (after the first white print)
+- User feedback on the v0.3 print:
+  - nothing held the ESP32 on the cap;
+  - the twist-lock made lining up the USB awkward with the wires inside;
+  - the glass-only seat didn't hold the display;
+  - 6–8 in jumpers are hard to fit.
+- Display: the pocket is now the full module outline (`pcb2d()`: round PCB + tab, depth glass_t + pcb_t). The retainer's header gap is 20 wide, so it presses the sides of the tab.
+- Cap:
+  - **Push-on** now: the tongue fills the USB slot, which is open at the rim (13 × 7.4 with rounded corners), and keys the cap.
+  - 3 snap fingers (`snap_ang` 90/205/315) click into a 45° groove at `snap_z`.
+  - Pry notch on the left rim.
+- ESP32 clip:
+  - 2 fixed hooks at the USB end, at |y| ≈ 5.45, between the socket and the header rows (lip 0.9).
+  - A spring beam latch at the antenna end, anchored by a post at y = −11.
+  - Corner ledges, fences, and the pad under the socket.
+  - `esp_x1` moved 0.4 mm inward to make room for the hooks.
+- Checked in OpenSCAD:
+  - Intersections of the cap and shell with the board, socket, header strips, dupont housings and a 12 × 6.5 plug grip: none. The board only rests on its supports.
+  - All STLs and 3MFs are watertight.
+- Recommended 10 cm female-female jumpers.
+- New `booster-pod-v0.4-reprint.3mf` (shell + inlay, cap, retainer).
+
 ## Enclosure v0.3
 - Display dimensions measured from the user's photos (XY1.28TFT-S7P module): glass 35.6, PCB 37.2, tab 22.5 wide / 27.2 from centre, pins at 24.1; window 34.2.
 - Green AMS accent inlay `accent_inlay.stl` replaces `text_inlay`: window ring, outer rim, BATTERY MONITOR (size 3.6), gauge ticks, battery icon.

@@ -1,4 +1,4 @@
-// Booster display pod v0.2: round gauge-style enclosure for
+// Booster display pod v0.4: round gauge-style enclosure for
 //   1.28" GC9A01 round TFT module + ESP32-C3 Super Mini + 7 dupont wires.
 // Printer: Bambu Lab P1S. First version: white PLA (fit test). For summer use
 // in a parked car, PETG or ASA (PLA softens around 55-60 C).
@@ -7,8 +7,13 @@
 //   * Display: 7-pin header at the TOP (firmware rotates the image 180 deg).
 //   * ESP32: on the rear cap, right of centre, components/buttons facing the cap,
 //     pins facing forward; USB-C exits through the RIGHT side wall.
-//   * Rear cap: keyed twist-lock, two button holes (BOOT plunger + RESET),
-//     vents, and a dovetail SLOT (open at the bottom) for the mounts.
+//   * Display: drops into a pocket shaped like the WHOLE module (round PCB +
+//     pin tab), so it can't shift or turn; the retainer ring clamps it.
+//   * ESP32 clips into the cap: USB end under two hooks, antenna end under a
+//     springy latch. The cap PUSHES straight in (no twist): a tongue keys it
+//     to the USB slot in the side wall, 3 snap fingers click into a groove.
+//   * Rear cap: two button holes (BOOT plunger + RESET), vents, and a
+//     dovetail SLOT (open at the bottom) for the mounts.
 //   * Mounts carry the matching rail and slide up into the slot:
 //       stand     - sits on the console, screen turned towards the driver
 //       ballmount - 17 mm ball for car phone-holder bases
@@ -60,20 +65,25 @@ z_glass_front = -front_t;
 z_pcb_back    = -(front_t + glass_t + pcb_t);
 z_cap_inner   = -depth + cap_t;
 
-// ESP32: long axis along x at mid height, USB end at the right side wall
-// (mid height is where the round wall is furthest out, so the socket can sit
-// 1.25 mm from the wall and a plug reaches it)
+// ESP32: long axis along x at mid height, USB end at the right side wall.
+// The USB slot is big enough for the plug's moulded grip to enter the wall.
 esp_yc   = 0;
-esp_x1   = sqrt(pow(Ri, 2) - pow(esp_w / 2, 2)) - 0.9;           // USB board edge
+esp_x1   = sqrt(pow(Ri, 2) - pow(esp_w / 2, 2)) - 1.3;           // USB board edge
 esp_x0   = esp_x1 - esp_l;
 esp_comp_z = z_cap_inner + 4.2;          // component side (faces the cap)
 btn_a    = [esp_x1 - 3.0, esp_yc - 6.7]; // the two buttons beside the USB socket
 btn_b    = [esp_x1 - 3.0, esp_yc + 6.7];
 
-// twist-lock: lug angles when locked, widths (one narrow = only one way in)
-lug_ang = [90, 210, 330];
-lug_w   = [8, 8, 5];
-lock_rot = 25;      // insert, then twist 25 degrees to lock
+esp_top  = esp_comp_z + esp_t;            // pin side of the board
+usb_z    = esp_comp_z - 1.6;              // USB-C socket centre height
+usb_w = 13.0;  usb_h = 7.4;               // slot for the plug grip (open at the rim)
+tongue_top = usb_z - usb_h / 2 - 0.2;     // cap tongue fills the slot below that
+
+// push-on cap: 3 snap fingers, bumps click into a groove in the shell
+snap_ang = [90, 205, 315];
+snap_w   = 9;       // finger width (mm along the wall)
+snap_h   = 9;       // finger height above the cap's inner face
+snap_z   = z_cap_inner + snap_h - 1.6;    // bump / groove centre
 
 // dovetail slot in the cap: 12 mm at the surface, 16 mm deep inside
 slot_top = 12;      // closed end (the mount's rail stops here)
@@ -126,6 +136,12 @@ module accent2d() {
   }
   translate([0, -25.4]) battery2d();
 }
+module pcb2d(grow = 0) {
+  offset(delta = grow) hull() {
+    circle(d = pcb_d);
+    translate([-tab_w / 2, 0]) square([tab_w, tab_top]);
+  }
+}
 module label3d(extra = 0) {
   translate([0, 0, -label_deep]) linear_extrude(label_deep + extra) accent2d();
 }
@@ -147,22 +163,24 @@ module shell() {
       cylinder(d1 = win_d, d2 = win_d + 2 * front_t + 0.02, h = front_t + 0.02);
     // engraved label
     label3d(1);
-    // twist-lock groove + keyed entry slots
-    translate([0, 0, -depth + 2.4]) difference() {
-      cylinder(r = Ri + 1.3, h = 1.8);
-      translate([0, 0, -1]) cylinder(r = Ri - 0.1, h = 4);
+    // snap groove for the cap's fingers (45 degree faces print cleanly)
+    translate([0, 0, snap_z]) rotate_extrude() polygon([[Ri - 0.1, -1.6], [Ri + 0.8, -0.7], [Ri + 0.8, 0.7], [Ri - 0.1, 1.6]]);
+    // USB-C slot in the right wall, open at the back rim (the cap slides in
+    // straight, its tongue fills the slot below the plug)
+    translate([Ri - 1.5, 0, 0]) hull() {
+      translate([0, -usb_w / 2, -depth - 1]) cube([wall + 3, usb_w, 1]);
+      for (y = [-1, 1]) translate([0, y * (usb_w / 2 - 1.5), usb_z + usb_h / 2 - 1.5])
+        rotate([0, 90, 0]) cylinder(r = 1.5, h = wall + 3, $fn = 24);
     }
-    for (k = [0:2]) rotate(lug_ang[k] + lock_rot)
-      translate([Ri - 0.2, -(lug_w[k] + 1) / 2, -depth - 1]) cube([1.5, lug_w[k] + 1, 2.4 + 1.8 + 1]);
-    // USB-C opening in the right wall, lined up with the ESP32 port
-    translate([R - wall - 1, esp_yc, esp_comp_z - 1.6]) rotate([0, 90, 0])
-      hull() for (y = [-3.2, 3.2]) translate([0, y, 0]) cylinder(d = 4.4, h = wall + 3);
+    // pry notch on the left rim (coin / fingernail to pop the cap off)
+    translate([-R - 1, -4, -depth - 1]) cube([wall + 2, 8, 2.2]);
   }
-  // seat ring: the glass drops in, the PCB rests on its back face
+  // display bed: pocket shaped like the whole module (glass, round PCB and pin tab)
   difference() {
-    translate([0, 0, -front_t - glass_t]) cylinder(r = Ri + 0.1, h = glass_t);
-    translate([0, 0, -front_t - glass_t - 1]) cylinder(d = glass_d + 2 * clr, h = glass_t + 2);
-    translate([-8, glass_d / 2 - 2, -front_t - glass_t - 1]) cube([16, 8, glass_t + 2]);  // ribbon fold
+    translate([0, 0, z_pcb_back]) cylinder(r = Ri + 0.1, h = glass_t + pcb_t);
+    translate([0, 0, z_pcb_back - 1]) cylinder(d = glass_d + 2 * clr, h = glass_t + pcb_t + 2);
+    translate([0, 0, z_pcb_back - 1]) linear_extrude(pcb_t + 1) pcb2d(clr);
+    translate([-8, glass_d / 2 - 2, z_pcb_back - 1]) cube([16, 8, glass_t + pcb_t + 2]);  // ribbon fold
   }
   // 4 snap bumps hold the retainer ring behind the PCB
   for (a = [45, 135, 225, 315]) rotate(a)
@@ -173,27 +191,59 @@ module shell() {
 }
 
 // ==================================================================== cap ===
+// ESP32 clip (on the cap): the USB end slides under two fixed hooks beside the
+// socket, then the antenna end is pressed down past a springy latch.
+module esp_clip_add() {
+  h_board = esp_comp_z - z_cap_inner;
+  // pad under the USB socket
+  translate([esp_x1 - 6.5, esp_yc - 4, z_cap_inner]) cube([6, 8, h_board - 3.2]);
+  // two hooks at the USB end, either side of the socket (lip 0.9 mm over the board)
+  for (s = [-1, 1]) translate([0, esp_yc + s * 5.45, 0]) {
+    translate([esp_x1 + 0.15, -0.7, z_cap_inner]) cube([1.0, 1.4, esp_top + 1.0 - z_cap_inner]);
+    translate([esp_x1 - 0.9, -0.7, esp_top + 0.15]) cube([2.05, 1.4, 0.85]);
+  }
+  // corner ledges under the antenna end
+  for (s = [-1, 1]) translate([esp_x0, esp_yc + (s > 0 ? 6 : -9), z_cap_inner]) cube([1.2, 3, h_board]);
+  // springy latch at the antenna end: a beam held by one post at y = -11,
+  // free at y = +4, that bends back (-x) while the board is pressed down
+  lx = esp_x0 - clr - 1.2;
+  translate([lx, esp_yc - 12.2, z_cap_inner]) cube([1.2, 2, esp_top + 1.0 - z_cap_inner]);   // post
+  translate([lx, esp_yc - 12.2, esp_comp_z - 1.2]) {
+    cube([1.2, 16.2, esp_top + 1.0 - (esp_comp_z - 1.2)]);                                    // beam
+    translate([0, 16.2, esp_top + 0.15 - (esp_comp_z - 1.2)]) rotate([90, 0, 0]) linear_extrude(9.8)
+      polygon([[0, 0], [1.2 + clr + 1.0, 0], [1.2 + clr + 1.0, 0.45], [1.2, 2.2], [0, 2.2]]); // lip + lead-in
+  }
+  // low fences along both long edges (flush with the board, under the pin rows)
+  for (s = [-1, 1]) translate([esp_x0 + 2, esp_yc + s * (esp_w / 2 + 0.15) + (s > 0 ? 0 : -1.2), z_cap_inner])
+    cube([esp_l - 9, 1.2, h_board + esp_t]);
+}
 module cap() {
   difference() {
     union() {
       translate([0, 0, -depth]) cylinder(r = Ri - clr, h = cap_t);
-      for (k = [0:2]) rotate(lug_ang[k])                       // twist-lock lugs
-        translate([Ri - 0.6, -lug_w[k] / 2, -depth + 2.6]) cube([1.6, lug_w[k], 1.4]);
-      // ESP32 cradle
-      h_board = esp_comp_z - z_cap_inner;
-      //   slot that catches the antenna end of the board
-      translate([esp_x0 - 2.2, esp_yc - 8, z_cap_inner]) difference() {
-        cube([3.4, 16, h_board + esp_t + 1.2]);
-        translate([2.2 - 0.01, -1, h_board - 0.15]) cube([1.3, 18, esp_t + 0.3]);
+      // tongue that fills the USB slot below the plug (keys the cap: one way in)
+      intersection() {
+        translate([Ri - 2, -usb_w / 2 + clr, -depth]) cube([wall + 3, usb_w - 2 * clr, tongue_top - (-depth)]);
+        translate([0, 0, -depth]) cylinder(r = R, h = cap_t);
       }
-      //   pad under the USB socket
-      translate([esp_x1 - 6.5, esp_yc - 4, z_cap_inner]) cube([6, 8, h_board - 3.2]);
-      //   low fences along both long edges (keep it from sliding sideways)
-      for (s = [-1, 1]) translate([esp_x0 + 2, esp_yc + s * (esp_w / 2 + 0.3) + (s > 0 ? 0 : -1.4), z_cap_inner])
-        cube([esp_l - 9, 1.4, h_board + esp_t + 0.6]);
+      // snap fingers with click bumps
+      for (a = snap_ang) rotate(a) intersection() {
+        translate([0, 0, z_cap_inner - 0.01]) difference() {
+          union() {
+            cylinder(r = Ri - clr, h = snap_h);
+            translate([0, 0, snap_z - z_cap_inner]) rotate_extrude()
+              polygon([[Ri - clr - 1, -1.2], [Ri + 0.45, -0.35], [Ri + 0.45, 0.2], [Ri - clr - 1, 1.3]]);
+          }
+          translate([0, 0, -1]) cylinder(r = Ri - clr - 1.3, h = snap_h + 2);
+        }
+        translate([0, -snap_w / 2, z_cap_inner - 1]) cube([R + 2, snap_w, snap_h + 2]);
+      }
+      esp_clip_add();
       // button guide tubes
-      for (p = [btn_a, btn_b]) translate([p[0], p[1], z_cap_inner]) cylinder(d = 6.4, h = 1.6);
+      for (p = [btn_a, btn_b]) translate([p[0], p[1], z_cap_inner]) cylinder(d = 6.0, h = 1.0);
     }
+    // room for the plug's grip above the tongue
+    translate([esp_x1 + 1.2, -usb_w / 2, tongue_top]) cube([10, usb_w, 10]);
     // button holes: plunger in the BOOT one, the other is RESET (toothpick)
     for (p = [btn_a, btn_b]) translate([p[0], p[1], -depth - 5]) cylinder(d = 4.0, h = 12);
     // dovetail slot, open at the bottom edge
@@ -212,7 +262,7 @@ module retainer() {
   translate([0, 0, z_pcb_back - 2]) difference() {
     cylinder(r = Ri - 0.4, h = 2);
     translate([0, 0, -1]) cylinder(d = pcb_d - 7, h = 4);
-    translate([-tab_w / 2 - 1, 8, -1]) cube([tab_w + 2, 30, 4]);   // header gap
+    translate([-10, 8, -1]) cube([20, 30, 4]);                       // header gap (presses the tab sides)
   }
 }
 
@@ -270,7 +320,7 @@ module display_module() {
   color([0.02, 0.02, 0.03]) translate([0, 0, z_glass_front - glass_t]) cylinder(d = glass_d, h = glass_t);
   color([0.10, 0.30, 0.75]) translate([0, 0, z_pcb_back]) linear_extrude(pcb_t) hull() {
     circle(d = pcb_d);
-    translate([-tab_w / 2, 0]) square([tab_w, tab_top - 1]);
+    translate([-tab_w / 2, 0]) square([tab_w, tab_top]);
   }
   for (i = [0:6]) translate([(i - 3) * 2.54, hdr_y, z_pcb_back]) {
     color("black") translate([-1.27, -1.27, -pin_spacer]) cube([2.54, 2.54, pin_spacer]);
@@ -390,9 +440,9 @@ else if (part == "shell") {
 } else if (part == "ballmount") {
   translate([0, 0, slot_top - 0.3]) rotate([-90, 0, 0]) ballmount();   // on its side, use supports
 } else if (part == "fittest") {
-  // front 7 mm of the shell: checks the glass seat, window and label
+  // front 8 mm of the shell: checks the display pocket, window and label
   rotate([180, 0, 0]) intersection() {
     shell();
-    translate([0, 0, -7]) cylinder(r = R + 1, h = 8);
+    translate([0, 0, -8]) cylinder(r = R + 1, h = 9);
   }
 }
