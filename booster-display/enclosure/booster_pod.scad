@@ -16,7 +16,7 @@
 // part = pictures: "assembly" | "stand_view" | "rear" | "xray" | "exploded"
 //        STLs (already in print orientation):
 //        "shell" | "cap" | "retainer" | "button" | "stand" | "ballmount"
-//        "text_inlay" (optional 2nd colour) | "fittest" (15-min fit check)
+//        "accent_inlay" (AMS 2nd colour) | "fittest" (15-min fit check)
 part = "assembly";
 view_rot = [0, 0, 0];
 $fn = 96;
@@ -28,15 +28,15 @@ driver = "left";   // "left" = left-hand drive (US); "right" mirrors the turn
 lift   = 6;        // gap between the console and the bottom of the pod
 
 // ------------------------------------------------------------- measure! -----
-// Typical values for the blue "1.28 TFT VER1.0" module; check with the
-// "fittest" print before printing the shell.
-glass_d   = 37.8;   // round glass diameter
+// Measured from the user's XY1.28TFT-S7P module (tape-measure photos);
+// confirm with the "fittest" print before printing the shell.
+glass_d   = 35.6;   // round glass diameter (standard 1.28" panel)
 glass_t   = 1.8;    // glass + LCD stack thickness
-pcb_d     = 39.8;   // round PCB diameter
+pcb_d     = 37.2;   // round PCB diameter
 pcb_t     = 1.6;
-tab_w     = 30.0;   // width of the PCB tab with the 7-pin header
-tab_top   = 25.0;   // screen centre to the tab's far edge
-hdr_y     = 22.6;   // pin row position
+tab_w     = 22.5;   // width of the PCB tab with the 7-pin header
+tab_top   = 27.2;   // screen centre to the tab's far edge
+hdr_y     = 24.1;   // pin row position
 active_d  = 32.4;   // visible display area
 
 esp_w = 18.0;  esp_l = 22.6;  esp_t = 1.0;   // Super Mini board
@@ -47,14 +47,14 @@ dupont_l   = 14.0;  // female dupont housing length
 OD = 66;  wall = 2.4;  R = OD / 2;  Ri = R - wall;
 depth   = 46;
 front_t = 2.4;
-win_d   = 34.6;     // window at the glass: shows the whole active area
+win_d   = 34.2;     // window at the glass: shows the whole active area, 0.7 mm lip holds the glass
 cap_t   = 5.0;      // thick enough for the 3.4 mm dovetail slot
 clr     = 0.25;
 
 label      = "BATTERY MONITOR";
-label_size = 3.3;   // cap height ~3.2 mm
+label_size = 3.6;   // cap height ~3.4 mm (strokes ~0.7 mm: two nozzle lines)
 label_r    = 24.4;  // baseline radius on the front bezel
-label_deep = 0.6;   // engraving depth (3 layers at 0.2 mm)
+label_deep = 0.6;   // inlay/engraving depth (3 layers at 0.2 mm)
 
 z_glass_front = -front_t;
 z_pcb_back    = -(front_t + glass_t + pcb_t);
@@ -80,7 +80,7 @@ slot_top = 12;      // closed end (the mount's rail stops here)
 
 C_PLA   = [0.94, 0.94, 0.92];   // white PLA (pictures)
 C_PLA2  = [0.86, 0.86, 0.84];
-C_TEXT  = [0.12, 0.12, 0.13];
+C_TEXT  = [0.13, 0.78, 0.36];   // AMS accent colour (green)
 C_ACC   = [0.95, 0.45, 0.10];
 
 // ================================================================ helpers ====
@@ -107,8 +107,27 @@ module label2d() {
       text(label[i], size = label_size, font = "Liberation Sans:style=Bold", halign = "center");
   }
 }
+// Bezel accents (2nd colour): window ring, outer rim, label, gauge ticks along
+// the bottom and a battery icon at the bottom centre.
+module ring2d(r0, r1) { difference() { circle(r1); circle(r0); } }
+module battery2d(w = 8, h = 4.2, t = 0.8) {
+  difference() { square([w, h], center = true); square([w - 2 * t, h - 2 * t], center = true); }
+  translate([w / 2, 0]) square([1.0, h * 0.45], center = true);           // terminal
+  for (k = [0, 1]) translate([-w / 2 + t + 0.6 + k * 2.1, -(h - 2 * t - 1.0) / 2])
+    square([1.5, h - 2 * t - 1.0]);                                       // two bars
+}
+module accent2d() {
+  ring2d(win_d / 2 + front_t + 0.6, win_d / 2 + front_t + 1.8);         // window ring
+  ring2d(R - 3.4, R - 2.4);                                               // outer rim
+  label2d();
+  for (a = [212:8:328]) if (abs(a - 270) > 14) {                          // gauge ticks
+    long = (a - 212) % 16 == 0;
+    rotate(a) translate([long ? 22.8 : 23.8, -0.45]) square([long ? 5.0 : 3.2, 0.9]);
+  }
+  translate([0, -25.4]) battery2d();
+}
 module label3d(extra = 0) {
-  translate([0, 0, -label_deep]) linear_extrude(label_deep + extra) label2d();
+  translate([0, 0, -label_deep]) linear_extrude(label_deep + extra) accent2d();
 }
 
 // ================================================================== shell ===
@@ -341,10 +360,10 @@ if (part == "assembly") {
   pod_assembled();
 } else if (part == "stand_view") {
   podT() pod_assembled();
-  color(C_PLA2) stand();
+  color(C_TEXT) stand();
 } else if (part == "rear") {
   podT() { color(C_PLA) shell(); color(C_PLA2) cap(); color(C_ACC) button(); }
-  color(C_PLA2) stand();
+  color(C_TEXT) stand();
 } else if (part == "xray") {
   pod_assembled(cut = true);
 } else if (part == "exploded") {
@@ -357,7 +376,7 @@ if (part == "assembly") {
 // ---- STLs in print orientation ----
 else if (part == "shell") {
   rotate([180, 0, 0]) shell();                         // face down, no supports
-} else if (part == "text_inlay") {
+} else if (part == "accent_inlay") {
   rotate([180, 0, 0]) label3d(0);                      // same position as the shell
 } else if (part == "cap") {
   translate([0, 0, depth]) cap();                      // outside face down

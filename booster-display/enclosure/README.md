@@ -1,13 +1,15 @@
-# Booster display pod (enclosure), v0.2
+# Booster display pod (enclosure), v0.3
 
-A round "gauge pod" with **BATTERY MONITOR** engraved over the screen. It sits on a stand that turns it
+A round "gauge pod": white with green AMS accents (a window ring, a rim, **BATTERY MONITOR**,
+gauge ticks and a battery icon). It sits on a stand that turns it
 **15° towards the driver** and tilts it **10° back**. It holds the 1.28" GC9A01 display, the ESP32-C3
 Super Mini and the 7 dupont wires (knotted or loose). Designed for a Bambu Lab P1S.
 
-![v0.2](enclosure-v0.2.png)
+![v0.3](enclosure-v0.3.png)
 
-Status: **first print pending** (white PLA). The display dimensions are typical values, so print the
-`fittest` part first.
+Status: **first print pending** (white PLA, green accents).
+- Display dimensions measured from the user's XY1.28TFT-S7P module with a tape measure: glass 35.6, PCB 37.2, tab 22.5 wide reaching 27.2 from centre, pins at 24.1.
+- Print `fittest` first to confirm.
 
 ## Files (`stl/`, already in print orientation, no supports unless noted)
 | File | What | Notes |
@@ -18,12 +20,13 @@ Status: **first print pending** (white PLA). The display dimensions are typical 
 | `booster-pod-retainer.stl` | ring that holds the display | flat |
 | `booster-pod-button.stl` | BOOT plunger | print 2 (spare) |
 | `booster-pod-stand.stl` | angled console stand | foot down; VHB tape or Velcro underneath |
-| `booster-pod-text_inlay.stl` | the lettering only | optional, for a 2nd colour with an AMS: in Bambu Studio, select the shell, *Add part* this file (it lines up), set it to black |
+| `booster-pod-accent_inlay.stl` | the green accents (0.6 mm) | AMS: in Bambu Studio, right-click the shell → *Add part* → *Load*, pick this file (it lines up by itself), set it to **green**. It only uses the first 3 layers, so only a few filament swaps |
 | `booster-pod-ballmount.stl` | 17 mm ball, for phone-mount bases | alternative to the stand; **needs supports** |
 
 Settings: 0.2 mm layers, 3 walls, 15 % infill.
 - **PLA** is fine for the test fit. A car parked in the sun gets hotter than 55–60 °C, so print the final version in **PETG or ASA**.
-- **Without an AMS:** go over the engraved letters with a black paint marker and wipe off the excess.
+- **Without an AMS:** the accents are engraved. Go over them with a green or black paint marker.
+- The stand looks best printed in green.
 
 ## Assembly
 1. Drop the display glass into the shell's seat with the **pin header at the top**, then press the retainer ring in until it clicks past the 4 bumps.

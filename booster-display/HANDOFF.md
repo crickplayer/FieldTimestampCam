@@ -15,6 +15,11 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Bump `FW_VERSION` in `src/ota.h` for every release.
 - Serial lines now end in CR+LF, which fixes the staircase in the esptool-js console.
 
+## Enclosure v0.3
+- Display dimensions measured from the user's photos (XY1.28TFT-S7P module): glass 35.6, PCB 37.2, tab 22.5 wide / 27.2 from centre, pins at 24.1; window 34.2.
+- Green AMS accent inlay `accent_inlay.stl` replaces `text_inlay`: window ring, outer rim, BATTERY MONITOR (size 3.6), gauge ticks, battery icon.
+- The stand is shown in green.
+
 ## Enclosure v0.2 and firmware v1.3.1
 - `enclosure/booster_pod.scad` is a parametric OpenSCAD model; print-ready STLs are in `enclosure/stl/`. See `enclosure/README.md`.
   - 66 mm gauge pod with "BATTERY MONITOR" engraved on the bezel (plus an optional AMS inlay).
