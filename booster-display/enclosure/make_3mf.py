@@ -4,8 +4,8 @@
                              two parts), cap, retainer, 2 buttons, stand
   booster-pod-fittest.3mf    the 15-minute fit check, with its inlay
   booster-pod-v0.4-reprint.3mf  only the parts that changed in v0.4 (shell +
-                             inlay, cap, retainer): the stand and buttons
-                             from earlier prints still fit
+                             inlay, cap, retainer, 2 plungers): the stand
+                             from earlier prints still fits
 
 Usage: python make_3mf.py   (needs trimesh; run from this folder)
 """
@@ -90,5 +90,7 @@ write_3mf('booster-pod-v0.4-reprint.3mf', [
                                              ('accent inlay - GREEN', inlay)], (60, 70)),
     ('Rear cap (white)', [('cap', load('cap'))], (140, 70)),
     ('Retainer ring (white)', [('retainer', load('retainer'))], (100, 170)),
+    ('BOOT button (white)', [('button', load('button'))], (170, 150)),
+    ('BOOT button spare (white)', [('button', load('button'))], (185, 150)),
 ])
 print('written')

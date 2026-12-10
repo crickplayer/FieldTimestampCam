@@ -34,7 +34,8 @@ Show the battery info from a Leagend JS300 "Super Starter" (jump-start module in
 - Checked in OpenSCAD:
   - Intersections of the cap and shell with the board, socket, header strips, dupont housings and a 12 × 6.5 plug grip: none. The board only rests on its supports.
   - All STLs and 3MFs are watertight.
-- Recommended 10 cm female-female jumpers.
+- Buttons re-measured from photos: BOOT/RST side by side 8.5 mm in from the USB edge at y ∓2.4 (BOOT on the GPIO 5..21 row side); socket reaches 6.5 in and sticks out 1.8. The board model was mirrored before (5V row is +y seen from the cap). Plunger d3.0, disc d4.4 flattened toward the socket; holes d3.4 marked B/R.
+- The user's jumpers are ~20 cm (8 in). Recommended 10 cm female-female jumpers.
 - New `booster-pod-v0.4-reprint.3mf` (shell + inlay, cap, retainer).
 
 ## Enclosure v0.3

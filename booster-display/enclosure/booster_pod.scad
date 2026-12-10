@@ -71,8 +71,12 @@ esp_yc   = 0;
 esp_x1   = sqrt(pow(Ri, 2) - pow(esp_w / 2, 2)) - 1.3;           // USB board edge
 esp_x0   = esp_x1 - esp_l;
 esp_comp_z = z_cap_inner + 4.2;          // component side (faces the cap)
-btn_a    = [esp_x1 - 3.0, esp_yc - 6.7]; // the two buttons beside the USB socket
-btn_b    = [esp_x1 - 3.0, esp_yc + 6.7];
+// buttons: side by side just past the inner end of the USB socket (measured
+// from the user's photos). BOOT is on the GPIO 5..21 side, RST on the 5V side.
+btn_a    = [esp_x1 - 8.5, esp_yc - 2.4]; // BOOT
+btn_b    = [esp_x1 - 8.5, esp_yc + 2.4]; // RST
+usb_in   = 6.5;   // socket reaches this far in from the board edge
+usb_out  = 1.8;   // and sticks out this far past it
 
 esp_top  = esp_comp_z + esp_t;            // pin side of the board
 usb_z    = esp_comp_z - 1.6;              // USB-C socket centre height
@@ -240,12 +244,16 @@ module cap() {
       }
       esp_clip_add();
       // button guide tubes
-      for (p = [btn_a, btn_b]) translate([p[0], p[1], z_cap_inner]) cylinder(d = 6.0, h = 1.0);
+      for (p = [btn_a, btn_b]) translate([p[0], p[1], z_cap_inner]) cylinder(d = 5.0, h = 1.0);
     }
     // room for the plug's grip above the tongue
     translate([esp_x1 + 1.2, -usb_w / 2, tongue_top]) cube([10, usb_w, 10]);
     // button holes: plunger in the BOOT one, the other is RESET (toothpick)
-    for (p = [btn_a, btn_b]) translate([p[0], p[1], -depth - 5]) cylinder(d = 4.0, h = 12);
+    for (p = [btn_a, btn_b]) translate([p[0], p[1], -depth - 5]) cylinder(d = 3.4, h = 12);
+    // B / R marks beside the holes on the outside (read from behind)
+    for (m = [[btn_a, "B"], [btn_b, "R"]]) translate([m[0][0] + 4.2, m[0][1], -depth - 1])
+      linear_extrude(1.6) mirror([1, 0]) rotate(-90)
+        text(m[1], size = 2.6, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
     // dovetail slot, open at the bottom edge
     translate([0, (slot_top - R - 5) / 2, -depth])
       dovetail(len = slot_top + R + 5, h = 3.2, grow = 0.2);
@@ -272,8 +280,11 @@ module retainer() {
 module button(p = btn_a) {
   top = esp_comp_z - 1.5;   // underside of the board's button
   translate([p[0], p[1], 0]) {
-    translate([0, 0, -depth - 1.4]) cylinder(d = 3.6, h = top - (-depth - 1.4));
-    translate([0, 0, top - 0.8]) cylinder(d = 6.0, h = 0.8);
+    translate([0, 0, -depth - 1.4]) cylinder(d = 3.0, h = top - (-depth - 1.4));
+    intersection() {                       // disc, flattened on the USB-socket side
+      translate([0, 0, top - 0.8]) cylinder(d = 4.4, h = 0.8);
+      translate([-5, -5, top - 1]) cube([5 + (esp_x1 - usb_in - 0.3) - p[0], 10, 2]);
+    }
   }
 }
 
@@ -328,15 +339,16 @@ module display_module() {
   }
 }
 // used pins, counted from the USB end: row A (G, 3V3, 4, 3), row B (6, 7, 10)
-function esp_pins() = [ for (k = [1:4]) [esp_x1 - 1.6 - k * 2.54, esp_yc - 7.6],
-                        for (k = [1, 2, 5]) [esp_x1 - 1.6 - k * 2.54, esp_yc + 7.6] ];
+// (seen from the cap: 5V row at +y, GPIO 5..21 row at -y)
+function esp_pins() = [ for (k = [1:4]) [esp_x1 - 1.6 - k * 2.54, esp_yc + 7.6],
+                        for (k = [1, 2, 5]) [esp_x1 - 1.6 - k * 2.54, esp_yc - 7.6] ];
 module esp32() {
   translate([esp_x0, esp_yc - esp_w / 2, esp_comp_z]) {
     color([0.05, 0.05, 0.06]) cube([esp_l, esp_w, esp_t]);
-    color("silver") translate([esp_l - 6.4, esp_w / 2 - 4.5, -3.2]) cube([7.4, 9, 3.2]);    // USB-C
-    color([0.15, 0.15, 0.15]) translate([5, esp_w / 2 - 5, -1.2]) cube([10, 10, 1.2]);      // chip
+    color("silver") translate([esp_l - usb_in, esp_w / 2 - 4.6, -3.2]) cube([usb_in + usb_out, 9.2, 3.2]); // USB-C
+    color([0.15, 0.15, 0.15]) translate([3, esp_w / 2 - 4, -1.0]) cube([8, 8, 1.0]);       // chip
   }
-  for (p = [btn_a, btn_b]) color("white") translate([p[0] - 1.5, p[1] - 1.5, esp_comp_z - 1.5]) cube([3, 3, 1.5]);
+  for (p = [btn_a, btn_b]) color("white") translate([p[0] - 2, p[1] - 1.9, esp_comp_z - 1.5]) cube([4, 3.8, 1.5]);
   for (h = esp_pins()) translate([h[0], h[1], esp_comp_z + esp_t]) {
     color("black") translate([-1.27, -1.27, 0]) cube([2.54, 2.54, pin_spacer]);
     color([0.05, 0.05, 0.05]) translate([-1.25, -1.25, pin_spacer]) cube([2.5, 2.5, dupont_l]);

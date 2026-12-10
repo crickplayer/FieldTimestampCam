@@ -14,14 +14,15 @@ Super Mini and the 7 dupont wires. Designed for a Bambu Lab P1S.
 | Twist-lock cap: had to twist with the wires inside and line the USB up by eye | The cap **pushes straight in**. A tongue on the cap fits the USB slot, so it only goes in one way and the USB is always lined up. 3 snap fingers click into a groove. To open it, put a coin in the notch on the left rim and pry |
 | The display only sat on a ring around the glass | The pocket is shaped like the **whole module**: glass, round board and the pin tab. It can't slide or turn, and the retainer ring now also presses on the sides of the tab |
 | USB plug might not reach the socket through the wall | The slot is 13 × 7.4 mm, so the plug's grip goes into the wall |
+| Button holes were in the wrong place | Re-measured from photos of the board: BOOT and RST sit side by side just past the USB socket. The holes moved there and are marked **B** and **R** on the outside. The plunger is thinner |
 | 6–8 in wires are hard to stuff in | Use **10 cm (4 in) female-female jumpers**. Only about 3 cm is needed between the two headers, so 10 cm leaves a loose loop. 20 cm (8 in) wires only fit folded in a zig-zag |
 
-**Reprint:** shell, cap and retainer (`booster-pod-v0.4-reprint.3mf`, one plate). The stand and buttons from the first print still fit.
+**Reprint:** shell, cap, retainer and 2 plungers (`booster-pod-v0.4-reprint.3mf`, one plate). The stand from the first print still fits; the old plungers don't.
 
 ## Files
 | File | What | Notes |
 |---|---|---|
-| `booster-pod-v0.4-reprint.3mf` | shell + green inlay, cap, retainer | **use this one now** |
+| `booster-pod-v0.4-reprint.3mf` | shell + green inlay, cap, retainer, 2 plungers | **use this one now** |
 | `booster-pod-all-parts.3mf` | everything on one plate (shell + inlay, cap, retainer, 2 buttons, stand) | for a fresh build |
 | `booster-pod-fittest.3mf` | front 8 mm of the shell | ~15 min. Check the display drops into the pocket |
 | `stl/booster-pod-shell.stl` | main body | face down |
@@ -44,7 +45,7 @@ Settings: 0.2 mm layers, 3 walls, 15 % infill, no supports (except the ball moun
 2. **ESP32 on the cap** (chip, buttons and USB socket face the cap; the pins point up):
    - Tilt the board and slide the **USB end** under the 2 hooks next to the tongue. The socket rests on the small pad.
    - Press the other end (antenna end) down until the spring latch clicks over it.
-   - The BOOT button is now over the hole with the guide ring. Push a plunger into that hole from the inside, disc end inside, **before** clipping the board in.
+   - **First** push a plunger into the hole marked **B** (BOOT) from the inside, disc end inside, flat side of the disc towards the USB tongue. The **R** hole is RESET (toothpick).
 3. **Wires:** plug all 7 in (same colours as before). Let the loop sit in the upper half, away from the USB side.
 4. **Close it:** line up the cap's tongue with the USB slot and push it straight in until it clicks.
 5. Plug in USB-C from the right side. Slide the pod down onto the stand's rail and stick the stand to the console.
