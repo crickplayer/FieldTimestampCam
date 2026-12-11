@@ -16,6 +16,20 @@ enum class StampPosition { TOP_LEFT, TOP_CENTER, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_
 
 enum class BackgroundStyle { NONE, SHADOW, OUTLINE, BOX }
 
+/** Rows of the watermark text block; their order is user-configurable. */
+enum class TextLine(val label: String) {
+    TIME("Date and time"), GPS("GPS"), HEADING("Compass heading"), ADDRESS("Address"),
+    ALT_SPEED("Altitude and speed"), CUSTOM("Custom text"), TAG("Tag"), INDEX("Index number");
+
+    companion object {
+        val DEFAULT_ORDER = listOf(INDEX, TIME, GPS, HEADING, ALT_SPEED, ADDRESS, CUSTOM, TAG)
+        fun parse(s: String?): List<TextLine> {
+            val parsed = s.orEmpty().split(',').mapNotNull { n -> values().firstOrNull { it.name == n } }.distinct()
+            return parsed + values().filter { it !in parsed } // keep any newly added lines
+        }
+    }
+}
+
 /**
  * Immutable snapshot of every user setting. The renderer reads one snapshot per
  * frame; changing a preference swaps the snapshot, so edits apply live — even
@@ -70,7 +84,42 @@ data class CameraSettings(
     val batterySaverBrightness: Int = 10,
     val saveToSdCard: Boolean = false,
     val filePrefix: String = "",
+    // Advanced capture
+    val mirrorFrontCapture: Boolean = true,
+    val keepOriginal: Boolean = false,
+    val touchToCapture: Boolean = false,
+    val showGrid: Boolean = false,
+    val alwaysShowZoom: Boolean = true,
+    val bluetoothMic: Boolean = false,
+    val videoSegmentMinutes: Int = 0,
+    val whiteBalance: String = "auto",
+    val colorEffect: String = "off",
+    val timerSeconds: Int = 0,
+    val intervalSeconds: Int = 0,
+    val saveFolderUri: String = "",
+    val saveFolderName: String = "DCIM/TimestampCamera",
+    val easyToggleCameras: Boolean = true,
+    val fileNameFormat: Int = 1,
+    val photoResolution: String = "max",
+    val textOrder: List<TextLine> = TextLine.DEFAULT_ORDER,
+    val marginLines: Float = 1f,
+    val tags: List<String> = emptyList(),
+    val selectedTags: List<String> = emptyList(),
+    // Email
+    val emailEnabled: Boolean = false,
+    val emailTo: String = "",
+    val emailSubject: String = "",
+    val emailSubjectAddInfo: Boolean = false,
+    val emailBody: String = "",
+    // Buttons on main screen
+    val btnTimer: Boolean = false,
+    val btnCustomText: Boolean = false,
+    val btnTag: Boolean = false,
+    val btnLock: Boolean = false,
 ) {
+    /** Selected tags joined for display / file names. */
+    val tagText: String get() = selectedTags.joinToString(" ")
+
     companion object {
         fun prefs(context: Context): SharedPreferences =
             PreferenceManager.getDefaultSharedPreferences(context)
@@ -80,6 +129,12 @@ data class CameraSettings(
             runCatching { Color.parseColor(str(key, def)) }.getOrDefault(Color.parseColor(def))
         private fun SharedPreferences.pos(key: String, def: StampPosition) =
             runCatching { StampPosition.valueOf(str(key, def.name)) }.getOrDefault(def)
+
+        fun jsonList(s: String?): List<String> = runCatching {
+            val a = org.json.JSONArray(s ?: "[]"); List(a.length()) { a.getString(it) }
+        }.getOrDefault(emptyList())
+
+        fun toJson(list: List<String>): String = org.json.JSONArray(list).toString()
 
         fun load(context: Context): CameraSettings {
             val p = prefs(context)
@@ -128,6 +183,35 @@ data class CameraSettings(
                 batterySaverBrightness = p.getInt("battery_saver_brightness", 10),
                 saveToSdCard = p.getBoolean("save_to_sd", false),
                 filePrefix = p.str("file_prefix", ""),
+                mirrorFrontCapture = p.getBoolean("mirror_front", true),
+                keepOriginal = p.getBoolean("keep_original", false),
+                touchToCapture = p.getBoolean("touch_capture", false),
+                showGrid = p.getBoolean("show_grid", false),
+                alwaysShowZoom = p.getBoolean("show_zoom", true),
+                bluetoothMic = p.getBoolean("bluetooth_mic", false),
+                videoSegmentMinutes = p.str("video_segment", "0").toIntOrNull() ?: 0,
+                whiteBalance = p.str("white_balance", "auto"),
+                colorEffect = p.str("color_effect", "off"),
+                timerSeconds = p.str("timer", "0").toIntOrNull() ?: 0,
+                intervalSeconds = p.str("interval", "0").toIntOrNull() ?: 0,
+                saveFolderUri = p.str("save_folder_uri", ""),
+                saveFolderName = p.str("save_folder_name", "DCIM/TimestampCamera"),
+                easyToggleCameras = p.getBoolean("easy_toggle", true),
+                fileNameFormat = p.str("file_name_format", "1").toIntOrNull() ?: 1,
+                photoResolution = p.str("photo_resolution", "max"),
+                textOrder = TextLine.parse(p.getString("text_order", null)),
+                marginLines = p.str("margin_lines", "1").toFloatOrNull() ?: 1f,
+                tags = jsonList(p.getString("tags", null)),
+                selectedTags = jsonList(p.getString("selected_tags", null)),
+                emailEnabled = p.getBoolean("email_enabled", false),
+                emailTo = p.str("email_to", ""),
+                emailSubject = p.str("email_subject", ""),
+                emailSubjectAddInfo = p.getBoolean("email_subject_info", false),
+                emailBody = p.str("email_body", ""),
+                btnTimer = p.getBoolean("btn_timer", false),
+                btnCustomText = p.getBoolean("btn_custom_text", false),
+                btnTag = p.getBoolean("btn_tag", false),
+                btnLock = p.getBoolean("btn_lock", false),
             )
         }
     }

@@ -13,6 +13,8 @@
         <ListPreference app:key="bg_style" app:title="Background" app:entries="@array/bg_style_entries" app:entryValues="@array/bg_style_values" app:defaultValue="SHADOW" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
         <ListPreference app:key="bg_color" app:title="Background color" app:entries="@array/color_entries" app:entryValues="@array/color_values" app:defaultValue="#000000" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
         <SeekBarPreference app:key="bg_opacity" app:title="Background opacity (%)" app:min="0" android:max="100" app:defaultValue="45" app:showSeekBarValue="true" app:iconSpaceReserved="false" />
+        <ListPreference app:key="margin_lines" app:title="Timestamp margins" app:entries="@array/margin_entries" app:entryValues="@array/margin_values" app:defaultValue="1" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <Preference app:key="text_order_edit" app:title="Change text order" app:summary="Long press and drag lines into the order you want" app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Location &amp; GPS" app:iconSpaceReserved="false">
@@ -28,7 +30,8 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Custom text &amp; logo" app:iconSpaceReserved="false">
-        <EditTextPreference app:key="custom_text" app:title="Custom text / emoji" app:dialogMessage="e.g. Good day at the zoo 🦁 (new line = new row)" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <Preference app:key="custom_text_edit" app:title="Custom text / emoji (Save &amp; Load)" app:iconSpaceReserved="false" />
+        <Preference app:key="tags_edit" app:title="Tags" app:iconSpaceReserved="false" />
         <SwitchPreferenceCompat app:key="show_index" app:title="Show photo index number" app:defaultValue="false" app:iconSpaceReserved="false" />
         <Preference app:key="reset_index" app:title="Reset index number to #0001" app:iconSpaceReserved="false" />
         <SwitchPreferenceCompat app:key="show_logo" app:title="Show logo image" app:defaultValue="false" app:iconSpaceReserved="false" />
@@ -53,6 +56,20 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Camera" app:iconSpaceReserved="false">
+        <ListPreference app:key="photo_resolution" app:title="Photo resolution" app:defaultValue="max" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <ListPreference app:key="timer" app:title="Timer" app:entries="@array/timer_entries" app:entryValues="@array/timer_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <ListPreference app:key="interval" app:title="Take photo every interval" app:summary="%s – press the shutter to start / stop" app:entries="@array/interval_entries" app:entryValues="@array/interval_values" app:defaultValue="0" app:iconSpaceReserved="false" />
+        <ListPreference app:key="video_segment" app:title="Video segmentation" app:entries="@array/segment_entries" app:entryValues="@array/segment_values" app:defaultValue="0" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <ListPreference app:key="white_balance" app:title="White balance" app:entries="@array/wb_entries" app:entryValues="@array/wb_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <ListPreference app:key="color_effect" app:title="Color effect" app:entries="@array/effect_entries" app:entryValues="@array/effect_values" app:defaultValue="off" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="mirror_front" app:title="Mirror front camera when capture" app:defaultValue="true" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="keep_original" app:title="Keep original photo" app:summary="Also save a copy without the watermark (…_original.jpg)" app:defaultValue="false" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="touch_capture" app:title="Touch to take photo" app:summary="Tap the preview to shoot (instead of tap-to-focus)" app:defaultValue="false" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="show_grid" app:title="Show grid" app:defaultValue="false" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="show_zoom" app:title="Always display zoom slider" app:defaultValue="true" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="easy_toggle" app:title="Easy to toggle cameras" app:summary="Swipe left/right on the preview to switch cameras" app:defaultValue="true" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="bluetooth_mic" app:title="Use the Bluetooth microphone" app:summary="Records video audio from a connected Bluetooth headset" app:defaultValue="false" app:iconSpaceReserved="false" />
+        <Preference app:key="main_buttons" app:title="Display button on the main interface" app:summary="Timer, Custom text, Tag, Lock screen" app:iconSpaceReserved="false" />
         <SwitchPreferenceCompat app:key="record_audio" app:title="Record video with audio" app:defaultValue="true" app:iconSpaceReserved="false" />
         <SwitchPreferenceCompat app:key="shutter_sound" app:title="Shutter sound" app:defaultValue="true" app:iconSpaceReserved="false" />
         <ListPreference app:key="video_quality" app:title="Video resolution" app:entries="@array/quality_entries" app:entryValues="@array/quality_values" app:defaultValue="FHD" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
@@ -61,8 +78,23 @@
         <SeekBarPreference app:key="battery_saver_brightness" app:title="Battery saver brightness (% of normal)" app:summary="Double-tap the preview to toggle battery saver" app:min="0" android:max="100" app:defaultValue="10" app:showSeekBarValue="true" app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Advanced" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="Storage &amp; file names" app:iconSpaceReserved="false">
+        <Preference app:key="save_folder" app:title="Save folder" app:iconSpaceReserved="false" />
         <SwitchPreferenceCompat app:key="save_to_sd" app:title="Save to SD card directly" app:summaryOn="Saving to DCIM/TimestampCamera on the SD card" app:defaultValue="false" app:iconSpaceReserved="false" />
         <EditTextPreference app:key="file_prefix" app:title="File name prefix" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <ListPreference app:key="file_name_format" app:title="File name format" app:defaultValue="1" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Send photo by email" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat app:key="email_enabled" app:title="Send email after photo taken" app:summary="Opens your email app with the photo attached, ready to send" app:defaultValue="false" app:iconSpaceReserved="false" />
+        <EditTextPreference app:key="email_to" app:title="Recipient" app:dialogMessage="Use space or comma to separate multiple emails" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <EditTextPreference app:key="email_subject" app:title="Subject" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="email_subject_info" app:title="Put address and time in subject" app:defaultValue="false" app:iconSpaceReserved="false" />
+        <EditTextPreference app:key="email_body" app:title="Content" app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <Preference app:key="email_tip" app:selectable="false" app:summary="Tip: 1. Turn on ‘Send email after photo taken’  2. Fill in the recipient(s)  3. Set up an account in your email app (e.g. Gmail). After each photo the email opens ready to send." app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Restore" app:iconSpaceReserved="false">
+        <Preference app:key="restore_defaults" app:title="Restore default settings" app:iconSpaceReserved="false" />
     </PreferenceCategory>
 </PreferenceScreen>

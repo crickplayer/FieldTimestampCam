@@ -64,4 +64,31 @@ class OverlayRenderTest {
         TimeFormats.PATTERNS.forEach { SimpleDateFormat(it, Locale.US).format(now) }
         assertTrue(TimeFormats.PATTERNS.size == 61)
     }
+
+    @Test fun textOrderTagsAndMargins() {
+        render("order_tags_margin", 2000, 1500, CameraSettings(
+            customLocation = "Manhattan", selectedTags = listOf("SiteA", "Inspection"),
+            customText = "Good day at the zoo 🦁", marginLines = 3f,
+            textOrder = listOf(TextLine.TAG, TextLine.ADDRESS, TextLine.TIME, TextLine.GPS,
+                TextLine.HEADING, TextLine.CUSTOM, TextLine.ALT_SPEED, TextLine.INDEX)))
+    }
+
+    @Test fun fileNameFormats() {
+        val s = CameraSettings(customText = "Roof check\nline2", customLocation = "Manhattan",
+            selectedTags = listOf("SiteA"), photoIndex = 7, filePrefix = "P_")
+        val t = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).parse("20261205_044617")!!.time
+        val names = MediaOutput.FILE_NAME_FORMATS.map { MediaOutput.fileName(it, s, TelemetryState(), t) }
+        org.junit.Assert.assertEquals("P_TimePhoto_20261205_044617", names[0])
+        org.junit.Assert.assertEquals("P_20261205_044617", names[1])
+        org.junit.Assert.assertEquals("P_20261205044617", names[2])
+        org.junit.Assert.assertEquals("P_20261205_044617_Roof check", names[3])
+        org.junit.Assert.assertEquals("P_0007_20261205_044617_Manhattan", names[5])
+        org.junit.Assert.assertEquals("P_SiteA_Roof check_20261205_044617", names[10])
+        org.junit.Assert.assertEquals("P_2026_12_05_04_46_17", names[12])
+        // empty parts collapse cleanly
+        val bare = MediaOutput.fileName("{text}_{dt}_{tag}", CameraSettings(), TelemetryState(), t)
+        org.junit.Assert.assertEquals("20261205_044617", bare)
+        org.junit.Assert.assertEquals(TextLine.values().size, TextLine.parse("TAG,TIME").size)
+        org.junit.Assert.assertEquals(TextLine.TAG, TextLine.parse("TAG,TIME").first())
+    }
 }

@@ -59,4 +59,16 @@
     <string-array name="aspect_values"><item>4:3</item><item>16:9</item></string-array>
     <string-array name="orientation_entries"><item>Auto rotate</item><item>Portrait</item><item>Landscape</item></string-array>
     <string-array name="orientation_values"><item>auto</item><item>portrait</item><item>landscape</item></string-array>
+    <string-array name="margin_entries"><item>No margin</item><item>Half line</item><item>One line</item><item>Two lines</item><item>Three lines</item></string-array>
+    <string-array name="margin_values"><item>0.15</item><item>0.5</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string-array name="segment_entries"><item>None</item><item>1 minute</item><item>3 minutes</item><item>5 minutes</item><item>10 minutes</item><item>15 minutes</item><item>30 minutes</item><item>60 minutes</item></string-array>
+    <string-array name="segment_values"><item>0</item><item>1</item><item>3</item><item>5</item><item>10</item><item>15</item><item>30</item><item>60</item></string-array>
+    <string-array name="wb_entries"><item>Auto</item><item>Incandescent</item><item>Fluorescent</item><item>Warm fluorescent</item><item>Daylight</item><item>Cloudy daylight</item><item>Twilight</item><item>Shade</item></string-array>
+    <string-array name="wb_values"><item>auto</item><item>incandescent</item><item>fluorescent</item><item>warm-fluorescent</item><item>daylight</item><item>cloudy-daylight</item><item>twilight</item><item>shade</item></string-array>
+    <string-array name="effect_entries"><item>None</item><item>Mono</item><item>Negative</item><item>Solarize</item><item>Sepia</item><item>Posterize</item><item>Whiteboard</item><item>Blackboard</item><item>Aqua</item></string-array>
+    <string-array name="effect_values"><item>off</item><item>mono</item><item>negative</item><item>solarize</item><item>sepia</item><item>posterize</item><item>whiteboard</item><item>blackboard</item><item>aqua</item></string-array>
+    <string-array name="timer_entries"><item>Off</item><item>3 seconds</item><item>5 seconds</item><item>10 seconds</item><item>15 seconds</item><item>30 seconds</item></string-array>
+    <string-array name="timer_values"><item>0</item><item>3</item><item>5</item><item>10</item><item>15</item><item>30</item></string-array>
+    <string-array name="interval_entries"><item>Off</item><item>Every 2 seconds</item><item>Every 5 seconds</item><item>Every 10 seconds</item><item>Every 30 seconds</item><item>Every minute</item><item>Every 5 minutes</item><item>Every 10 minutes</item><item>Every 30 minutes</item><item>Every hour</item></string-array>
+    <string-array name="interval_values"><item>0</item><item>2</item><item>5</item><item>10</item><item>30</item><item>60</item><item>300</item><item>600</item><item>1800</item><item>3600</item></string-array>
 </resources>

@@ -44,16 +44,16 @@ class TelemetryOverlayRenderer(
         fun draw(c: Canvas, left: Float, top: Float)
     }
 
-    fun draw(canvas: Canvas, width: Int, height: Int) {
-        val s = settingsProvider()
+    fun draw(canvas: Canvas, width: Int, height: Int, timeMillis: Long = System.currentTimeMillis(),
+             s: CameraSettings = settingsProvider()) {
         val minDim = minOf(width, height).toFloat()
-        val margin = minDim * 0.03f
+        val margin = minDim * 0.03f * s.marginLines.coerceIn(0.15f, 4f)
         val gap = minDim * 0.015f
 
         val groups = LinkedHashMap<StampPosition, MutableList<Item>>()
         fun add(pos: StampPosition, item: Item?) { if (item != null) groups.getOrPut(pos) { mutableListOf() }.add(item) }
 
-        add(s.position, textItem(s, minDim))
+        add(s.position, textItem(s, minDim, timeMillis))
         if (s.showMap) add(s.mapPosition, mapItem(s, minDim))
         if (s.showCompass) add(s.compassPosition, compassItem(s, minDim))
         if (s.showLogo) logoProvider()?.let { add(s.logoPosition, logoItem(s, minDim, it)) }
@@ -106,46 +106,49 @@ class TelemetryOverlayRenderer(
 
     // ---------------------------------------------------------------- text
 
-    private fun buildLines(s: CameraSettings): List<String> {
+    private fun buildLines(s: CameraSettings, timeMillis: Long): List<String> {
         val lines = ArrayList<String>(8)
-        if (s.showIndex) lines.add(String.format(Locale.US, "#%04d", s.photoIndex))
-        if (s.showTime) {
-            if (cachedFormatIndex != s.timeFormatIndex) {
-                cachedFormatIndex = s.timeFormatIndex
-                dateFormat = SimpleDateFormat(TimeFormats.PATTERNS[s.timeFormatIndex], Locale.getDefault())
+        for (line in s.textOrder) when (line) {
+            TextLine.INDEX -> if (s.showIndex) lines.add(String.format(Locale.US, "#%04d", s.photoIndex))
+            TextLine.TIME -> if (s.showTime) {
+                if (cachedFormatIndex != s.timeFormatIndex) {
+                    cachedFormatIndex = s.timeFormatIndex
+                    dateFormat = SimpleDateFormat(TimeFormats.PATTERNS[s.timeFormatIndex], Locale.getDefault())
+                }
+                lines.add(dateFormat.format(Date(timeMillis)))
             }
-            lines.add(dateFormat.format(Date()))
-        }
-        if (s.showGps) lines.add(state.formatCoordinates(s.coordFormat))
-        if (s.showHeading) lines.add(state.formatBearing())
-        if (s.showAltitude || s.showSpeed) {
-            val parts = ArrayList<String>(2)
-            if (s.showAltitude) {
-                val alt = state.altitudeMeters
-                parts.add(
-                    if (alt == null) "Alt --" else if (s.imperialUnits)
-                        String.format(Locale.US, "Alt %.1f ft", alt * 3.28084) else String.format(Locale.US, "Alt %.1f m", alt)
-                )
+            TextLine.GPS -> if (s.showGps) lines.add(state.formatCoordinates(s.coordFormat))
+            TextLine.HEADING -> if (s.showHeading) lines.add(state.formatBearing())
+            TextLine.ALT_SPEED -> if (s.showAltitude || s.showSpeed) {
+                val parts = ArrayList<String>(2)
+                if (s.showAltitude) {
+                    val alt = state.altitudeMeters
+                    parts.add(
+                        if (alt == null) "Alt --" else if (s.imperialUnits)
+                            String.format(Locale.US, "Alt %.1f ft", alt * 3.28084) else String.format(Locale.US, "Alt %.1f m", alt)
+                    )
+                }
+                if (s.showSpeed) {
+                    val sp = state.speedMps ?: 0f
+                    parts.add(
+                        if (s.imperialUnits) String.format(Locale.US, "%.1f mph", sp * 2.23694f)
+                        else String.format(Locale.US, "%.1f km/h", sp * 3.6f)
+                    )
+                }
+                lines.add(parts.joinToString("  "))
             }
-            if (s.showSpeed) {
-                val sp = state.speedMps ?: 0f
-                parts.add(
-                    if (s.imperialUnits) String.format(Locale.US, "%.1f mph", sp * 2.23694f)
-                    else String.format(Locale.US, "%.1f km/h", sp * 3.6f)
-                )
+            TextLine.ADDRESS -> if (s.showAddress) {
+                val loc = s.customLocation.ifBlank { state.formatAddress(s.addressFormat) ?: "" }
+                if (loc.isNotBlank()) lines.add(loc)
             }
-            lines.add(parts.joinToString("  "))
+            TextLine.CUSTOM -> if (s.customText.isNotBlank()) lines.addAll(s.customText.lines().filter { it.isNotBlank() })
+            TextLine.TAG -> if (s.selectedTags.isNotEmpty()) lines.add(s.selectedTags.joinToString("  ") { "#$it" })
         }
-        if (s.showAddress) {
-            val loc = s.customLocation.ifBlank { state.formatAddress(s.addressFormat) ?: "" }
-            if (loc.isNotBlank()) lines.add(loc)
-        }
-        if (s.customText.isNotBlank()) lines.addAll(s.customText.lines().filter { it.isNotBlank() })
         return lines
     }
 
-    private fun textItem(s: CameraSettings, minDim: Float): Item? {
-        val lines = buildLines(s)
+    private fun textItem(s: CameraSettings, minDim: Float, timeMillis: Long): Item? {
+        val lines = buildLines(s, timeMillis)
         if (lines.isEmpty()) return null
         val fontSize = minDim * 0.032f * s.textSizePercent / 100f
         textPaint.typeface = typefaceFor(s.font)
