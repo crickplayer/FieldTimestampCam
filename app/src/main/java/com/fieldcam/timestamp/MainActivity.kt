@@ -51,7 +51,13 @@ import androidx.camera.effects.OverlayEffect
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.*
 import androidx.camera.view.PreviewView
+import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import android.widget.LinearLayout
 import androidx.core.content.edit
 import androidx.documentfile.provider.DocumentFile
 import com.fieldcam.timestamp.databinding.ActivityMainBinding
@@ -91,6 +97,8 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private var intervalCount = 0
     private var btMicActive = false
     private var pendingRebind = false
+    private var safeInsets = androidx.core.graphics.Insets.NONE
+    private var lastLayoutKey = ""
 
     /** Set by the tag dialog so it refreshes after a .txt import. */
     var onTagsImported: (() -> Unit)? = null
@@ -134,6 +142,20 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // Draw edge-to-edge (forced on Android 15+) and keep controls clear of
+        // the status bar, navigation bar and camera cutouts ourselves.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            if (bars != safeInsets) {
+                safeInsets = bars
+                binding.root.post { applyAdaptiveLayout() }
+            }
+            insets
+        }
+        binding.root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+            if (r - l != orr - ol || b - t != ob - ot) binding.root.post { applyAdaptiveLayout() }
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         settings = CameraSettings.load(this)
@@ -323,6 +345,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         binding.btnTag.text = if (s.selectedTags.isEmpty()) "🏷 Tag" else "🏷 " + s.selectedTags.joinToString(" ").take(18)
         binding.btnLock.visibility = if (s.btnLock) View.VISIBLE else View.GONE
         binding.zoomSlider.visibility = if (s.alwaysShowZoom) View.VISIBLE else View.GONE
+        applyAdaptiveLayout()
         binding.gridOverlay.visibility = if (s.showGrid) View.VISIBLE else View.GONE
         binding.gridOverlay.imageAspect = if (s.aspectRatio == "16:9") 16f / 9f else 4f / 3f
         binding.btnCapturePhoto.contentDescription = if (s.intervalSeconds > 0) "Start interval shooting" else "Take photo"
@@ -337,7 +360,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
         if (intervalRunning) parts += "⏱ Every ${settings.intervalSeconds}s · $intervalCount photos"
         binding.recTimer.text = parts.joinToString("   ")
-        binding.recTimer.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+        binding.recTimer.visibility = if (parts.isEmpty()) View.INVISIBLE else View.VISIBLE
     }
 
     private val statusTicker = object : Runnable {
@@ -345,6 +368,108 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             updateStatusLine()
             if (activeRecording != null || intervalRunning) mainHandler.postDelayed(this, 500)
         }
+    }
+
+    private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
+
+    /**
+     * Places the camera image, top bar, zoom slider and shutter panel so that
+     * none of them overlap, for whatever window size, orientation, notch and
+     * navigation bar the phone has. Portrait-shaped windows (including square
+     * foldable screens) get the controls below the image; landscape windows get
+     * them in a column on the right.
+     */
+    private fun applyAdaptiveLayout() {
+        val root = binding.root as ConstraintLayout
+        val w = root.width
+        val h = root.height
+        if (w == 0 || h == 0) return
+        val ins = safeInsets
+        val landscape = w > h
+        val key = "$w:$h:$ins:${settings.alwaysShowZoom}"
+        if (key == lastLayoutKey) return
+        lastLayoutKey = key
+
+        // Scale controls with the screen: compact phones shrink, tablets grow.
+        val shortDp = minOf(w, h) / resources.displayMetrics.density
+        val k = (shortDp / 400f).coerceIn(0.75f, 1.3f)
+        fun size(v: View, d: Float) { v.layoutParams = v.layoutParams.apply { width = dp(d * k); height = dp(d * k) } }
+        size(binding.btnGallery, 50f)
+        size(binding.btnSwitchCamera, 50f)
+        size(binding.btnCapturePhoto, 74f)
+        size(binding.btnRecordVideo, 62f)
+        val gap = dp(if (landscape) 18f * k else 24f * k)
+        listOf(binding.btnCapturePhoto, binding.btnRecordVideo, binding.btnSwitchCamera).forEach { v ->
+            (v.layoutParams as LinearLayout.LayoutParams).apply {
+                setMargins(if (landscape) 0 else gap, if (landscape) gap else 0, 0, 0)
+                v.layoutParams = this
+            }
+        }
+        binding.controlsBar.orientation = if (landscape) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        binding.controlsBar.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+        binding.recTimer.maxWidth = if (landscape) dp(140f) else w - dp(32f)
+        binding.lockOverlay.setPadding(0, ins.top, 0, 0)
+
+        val set = ConstraintSet()
+        set.clone(root)
+        val P = ConstraintSet.PARENT_ID
+        val ids = listOf(binding.cameraArea.id, binding.topBar.id, binding.zoomSlider.id, binding.controlPanel.id)
+        ids.forEach { set.clear(it) }
+
+        // Top bar: below the status bar / cutout, scrolls sideways if too wide.
+        set.constrainWidth(binding.topBar.id, ConstraintSet.WRAP_CONTENT)
+        set.constrainHeight(binding.topBar.id, ConstraintSet.WRAP_CONTENT)
+        set.constrainedWidth(binding.topBar.id, true)
+        set.connect(binding.topBar.id, ConstraintSet.TOP, P, ConstraintSet.TOP, ins.top + dp(6f))
+        set.connect(binding.topBar.id, ConstraintSet.START, P, ConstraintSet.START, ins.left + dp(4f))
+
+        set.constrainHeight(binding.zoomSlider.id, ConstraintSet.WRAP_CONTENT)
+        set.constrainWidth(binding.zoomSlider.id, minOf(dp(300f), (if (landscape) w / 2 else w - dp(48f))))
+
+        if (!landscape) {
+            set.connect(binding.topBar.id, ConstraintSet.END, P, ConstraintSet.END, ins.right + dp(4f))
+
+            set.constrainWidth(binding.controlPanel.id, ConstraintSet.MATCH_CONSTRAINT)
+            set.constrainHeight(binding.controlPanel.id, ConstraintSet.WRAP_CONTENT)
+            set.connect(binding.controlPanel.id, ConstraintSet.START, P, ConstraintSet.START)
+            set.connect(binding.controlPanel.id, ConstraintSet.END, P, ConstraintSet.END)
+            set.connect(binding.controlPanel.id, ConstraintSet.BOTTOM, P, ConstraintSet.BOTTOM)
+            binding.controlPanel.setPadding(ins.left, 0, ins.right, ins.bottom)
+
+            set.connect(binding.zoomSlider.id, ConstraintSet.BOTTOM, binding.controlPanel.id, ConstraintSet.TOP)
+            set.connect(binding.zoomSlider.id, ConstraintSet.START, P, ConstraintSet.START)
+            set.connect(binding.zoomSlider.id, ConstraintSet.END, P, ConstraintSet.END)
+
+            set.constrainWidth(binding.cameraArea.id, ConstraintSet.MATCH_CONSTRAINT)
+            set.constrainHeight(binding.cameraArea.id, ConstraintSet.MATCH_CONSTRAINT)
+            set.connect(binding.cameraArea.id, ConstraintSet.TOP, binding.topBar.id, ConstraintSet.BOTTOM, dp(6f))
+            set.connect(binding.cameraArea.id, ConstraintSet.BOTTOM, binding.zoomSlider.id, ConstraintSet.TOP)
+            set.connect(binding.cameraArea.id, ConstraintSet.START, P, ConstraintSet.START, ins.left)
+            set.connect(binding.cameraArea.id, ConstraintSet.END, P, ConstraintSet.END, ins.right)
+        } else {
+            set.constrainWidth(binding.controlPanel.id, ConstraintSet.WRAP_CONTENT)
+            set.constrainHeight(binding.controlPanel.id, ConstraintSet.MATCH_CONSTRAINT)
+            set.connect(binding.controlPanel.id, ConstraintSet.TOP, P, ConstraintSet.TOP)
+            set.connect(binding.controlPanel.id, ConstraintSet.BOTTOM, P, ConstraintSet.BOTTOM)
+            set.connect(binding.controlPanel.id, ConstraintSet.END, P, ConstraintSet.END)
+            binding.controlPanel.setPadding(dp(4f), ins.top, ins.right + dp(4f), ins.bottom)
+
+            set.connect(binding.topBar.id, ConstraintSet.END, binding.controlPanel.id, ConstraintSet.START, dp(4f))
+
+            set.connect(binding.zoomSlider.id, ConstraintSet.BOTTOM, P, ConstraintSet.BOTTOM, ins.bottom)
+            set.connect(binding.zoomSlider.id, ConstraintSet.START, P, ConstraintSet.START, ins.left)
+            set.connect(binding.zoomSlider.id, ConstraintSet.END, binding.controlPanel.id, ConstraintSet.START)
+
+            set.constrainWidth(binding.cameraArea.id, ConstraintSet.MATCH_CONSTRAINT)
+            set.constrainHeight(binding.cameraArea.id, ConstraintSet.MATCH_CONSTRAINT)
+            set.connect(binding.cameraArea.id, ConstraintSet.TOP, binding.topBar.id, ConstraintSet.BOTTOM, dp(4f))
+            if (settings.alwaysShowZoom) set.connect(binding.cameraArea.id, ConstraintSet.BOTTOM, binding.zoomSlider.id, ConstraintSet.TOP)
+            else set.connect(binding.cameraArea.id, ConstraintSet.BOTTOM, P, ConstraintSet.BOTTOM, ins.bottom)
+            set.connect(binding.cameraArea.id, ConstraintSet.START, P, ConstraintSet.START, ins.left)
+            set.connect(binding.cameraArea.id, ConstraintSet.END, binding.controlPanel.id, ConstraintSet.START)
+        }
+        set.setVisibility(binding.zoomSlider.id, if (settings.alwaysShowZoom) View.VISIBLE else View.GONE)
+        set.applyTo(root)
     }
 
     private fun applyOrientationSetting() {
@@ -404,9 +529,10 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     }
 
     @Suppress("DEPRECATION")
-    private fun displayRotation(): Int =
+    private fun displayRotation(): Int = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display?.rotation ?: Surface.ROTATION_0
         else windowManager.defaultDisplay.rotation
+    }.getOrElse { runCatching { windowManager.defaultDisplay.rotation }.getOrDefault(Surface.ROTATION_0) }
 
     private fun updateRotation() {
         val rot = displayRotation()
