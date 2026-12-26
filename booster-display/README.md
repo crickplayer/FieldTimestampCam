@@ -12,6 +12,10 @@ module on a small round screen:
 The firmware is **read-only**. It never sends boost/start, firmware-update, clock,
 battery-type or history commands.
 
+**Remote monitoring (v1.4.0):** the board can join the home Wi-Fi and send every reading
+to Home Assistant over MQTT. A "Booster Monitor" device appears by itself, with alerts
+possible on your phone. Setup: [HOME-ASSISTANT.md](HOME-ASSISTANT.md).
+
 ## Screens
 * **Gauges** (default):
   * car on the left, starter on the right

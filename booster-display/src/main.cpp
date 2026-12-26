@@ -27,6 +27,7 @@
 #include "mbedtls/aes.h"
 #include "ota.h"  // Wi-Fi update: keep in every build
 #include "ui.h"   // screen drawing (also used by tools/ui-preview)
+#include "home.h" // home Wi-Fi + Home Assistant (MQTT discovery)
 #include <Preferences.h>
 
 // Screen upside down? The enclosure mounts the display with its header at the
@@ -274,7 +275,9 @@ static void startScan() {
   scan->setScanCallbacks(&scanCallbacks, true);  // want duplicates: live adverts
   scan->setActiveScan(true);                     // name is in the scan response
   scan->setInterval(100);
-  scan->setWindow(80);
+  // Wi-Fi and Bluetooth share one radio: scan less of the time when the
+  // home Wi-Fi link is on, so Wi-Fi gets its share.
+  scan->setWindow(homeEnabled() ? 30 : 80);
   scan->start(0, false, true);                   // scan until stopped
 }
 
@@ -544,7 +547,7 @@ static void starterStatusInfo(const LiveData &d, const char *&text, uint16_t &co
 }
 
 static void addRow(UiModel &m, const char *label, uint16_t col, const char *fmt, ...) {
-  if (m.rowCount >= 7) return;
+  if (m.rowCount >= 8) return;
   UiRow &r = m.rows[m.rowCount++];
   snprintf(r.label, sizeof(r.label), "%s", label);
   va_list ap;
@@ -622,8 +625,8 @@ static void buildModel(UiModel &m) {
     }
   }
   const char *why = otaResetReason();
-  snprintf(m.version, sizeof(m.version), "v%s %s%s%s", FW_VERSION, otaSlotName(),
-           why[0] ? " " : "", why);
+  snprintf(m.version, sizeof(m.version), "v%s %s%s%s%s", FW_VERSION, otaSlotName(),
+           why[0] ? " " : "", why, homeOnline() ? " HA" : "");
   m.versionColor = why[0] ? ui::RED : ui::DIM;
 
   // Details page rows (only built while that page shows: the signal strength
@@ -661,6 +664,66 @@ static void buildModel(UiModel &m) {
     else
       addRow(m, "Booster", ui::TEXT, "%s", fw);
   }
+  addRow(m, "Home Asst", homeOnline() ? ui::GREEN : homeEnabled() ? ui::ORANGE : ui::DIM,
+         "%s", homeStatusText());
+}
+
+// Readings for Home Assistant: the same sources as the screen, but last-known
+// values are kept longer (with their age) because nobody is looking at them
+// live from far away.
+static void carStatusName(int st, char *out, size_t n) {
+  const char *t = st == -1 ? "No battery" : st == 1 ? "Low battery" : st == 2 ? "Charging"
+                : st == 3 ? "Engine on" : "Normal";
+  snprintf(out, n, "%s", t);
+}
+
+static void buildHomeSnapshot(HomeSnapshot &s, const char *link) {
+  LiveData d;
+  AdvData a;
+  portENTER_CRITICAL(&mux);
+  d = live;
+  a = adv;
+  portEXIT_CRITICAL(&mux);
+  const uint32_t KEEP_MS = BROADCAST_FORGET_MS;   // 15 min
+  bool liveOk = d.valid && ageMs(d.at) < KEEP_MS;
+  bool advOk = a.valid && ageMs(a.at) < KEEP_MS;
+  // car: the newer of live data and broadcast
+  bool useLive = liveOk && (!advOk || (int32_t)(d.at - a.at) >= 0);
+  if (useLive || advOk) {
+    s.hasCar = true;
+    s.carCentiV = useLive ? d.carCentiV : a.carCentiV;
+    s.carPct = useLive ? d.carPct : a.carPct;
+    int st = useLive ? d.carStatus : a.carStatus;
+    carStatusName(st, s.carStatus, sizeof(s.carStatus));
+    s.carLow = st == 1;
+    s.carAgeS = ageMs(useLive ? d.at : a.at) / 1000;
+    snprintf(s.carSource, sizeof(s.carSource), "%s", useLive ? "live" : "broadcast");
+    s.engineOn = st == 3;
+  }
+  // starter: live data only, up to 5 min old
+  if (d.valid && ageMs(d.at) < 300000) {
+    s.hasStarter = true;
+    s.starterCentiV = d.starterCentiV;
+    s.starterPct = d.starterPct;
+    const char *txt;
+    uint16_t col;
+    starterStatusInfo(d, txt, col);
+    // "LOW BATTERY" style -> "Low battery"
+    snprintf(s.starterStatus, sizeof(s.starterStatus), "%s", txt);
+    for (char *p = s.starterStatus + 1; *p; p++) *p = tolower(*p);
+    s.tempC = d.starterTemp;
+    s.engineOn = d.engineOn || s.engineOn;
+  }
+  if (a.valid && a.crankCentiV > 0 && a.crankCentiV < 2000) {
+    s.hasCrank = true;
+    s.crankCentiV = a.crankCentiV;
+  }
+  if (a.valid && ageMs(a.at) < 60000) {
+    s.hasRssi = true;
+    s.boosterRssi = a.rssi;
+  }
+  s.starts = startCount;
+  snprintf(s.link, sizeof(s.link), "%s", link);
 }
 
 // Draw only when something on screen changed.
@@ -682,6 +745,7 @@ static void render(bool force = false) {
 
 // Called by ota.cpp just before Wi-Fi update mode starts: give its memory back.
 void otaOnEnterUpdateMode() {
+  homeStop();  // update mode takes over Wi-Fi
   delete frame;
   frame = nullptr;
 }
@@ -705,13 +769,25 @@ void setup() {
 
   rxQueue = xQueueCreate(16, sizeof(RxPacket));
 
-  // Off-screen frame (115 KB) for flicker-free drawing; falls back to direct
-  // drawing if there isn't enough memory.
-  Serial.printf("[ui] free heap before frame: %u\r\n", (unsigned)ESP.getFreeHeap());
-  frame = new GFXcanvas16(240, 240);
-  if (!frame->getBuffer()) {
-    delete frame;
-    frame = nullptr;
+  // Home Wi-Fi first, then Bluetooth: both must fit. The screen frame comes
+  // last because it is the part that can be done without.
+  homeSetup();
+  NimBLEDevice::init("BoosterDisplay");
+  NimBLEDevice::setMTU(247);
+
+  // Off-screen frame (115 KB) for flicker-free drawing. Only if enough memory
+  // stays free for Wi-Fi and a Bluetooth connection; otherwise draw directly
+  // (a little flicker).
+  const uint32_t FRAME = 240 * 240 * 2;
+  const uint32_t reserve = homeEnabled() ? 60000 : 30000;
+  Serial.printf("[ui] free heap before frame: %u (largest block %u)\r\n",
+                (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+  if (ESP.getFreeHeap() >= FRAME + reserve && ESP.getMaxAllocHeap() >= FRAME + 64) {
+    frame = new GFXcanvas16(240, 240);
+    if (!frame->getBuffer()) {
+      delete frame;
+      frame = nullptr;
+    }
   }
   Serial.printf("[ui] frame %s, free heap %u\r\n", frame ? "ok" : "unavailable",
                 (unsigned)ESP.getFreeHeap());
@@ -725,8 +801,6 @@ void setup() {
   Serial.printf("Decoder self-test: %s (%s)\r\n", ok ? "PASS" : "FAIL",
                 toHex(out, 16).c_str());
 
-  NimBLEDevice::init("BoosterDisplay");
-  NimBLEDevice::setMTU(247);
   startScan();
 }
 
@@ -851,9 +925,20 @@ void loop() {
   static uint32_t lastBeat = 0;
   if (now - lastBeat > 5000) {
     lastBeat = now;
-    Serial.printf("[alive] v%s %s %lus status='%s' booster_seen=%s\r\n",
+    Serial.printf("[alive] v%s %s %lus status='%s' booster_seen=%s home='%s' heap=%u\r\n",
                   FW_VERSION, otaSlotName(), (unsigned long)(now / 1000), statusLine.c_str(),
-                  targetSeen ? "yes" : "no");
+                  targetSeen ? "yes" : "no", homeStatusText(), (unsigned)ESP.getFreeHeap());
+  }
+
+  // Hand the readings to the Home Assistant link once a second.
+  static uint32_t lastHome = 0;
+  if (homeEnabled() && ageMs(lastHome) >= 1000) {
+    lastHome = millis();
+    UiModel m;
+    buildModel(m);  // for the link text shown on screen
+    HomeSnapshot s;
+    buildHomeSnapshot(s, m.link);
+    homeUpdate(s);
   }
 
   // Short BOOT tap: switch between gauges and details. Details go back to

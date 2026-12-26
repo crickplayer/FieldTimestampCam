@@ -86,6 +86,8 @@ bool otaTakeDoubleTap() {
 
 // Default: nothing to free. main.cpp overrides it to release its frame buffer.
 __attribute__((weak)) void otaOnEnterUpdateMode() {}
+// Default: no extra pages. home.cpp adds /settings (home Wi-Fi + Home Assistant).
+__attribute__((weak)) void otaAddRoutes(WebServer &) {}
 
 // ---------------------------------------------------------------- screen ----
 static void center(const String &s, int y, int size, uint16_t col) {
@@ -137,6 +139,7 @@ The MERGED-USB file is for USB only and will be refused here.</p>
 <input type="file" id="f" accept=".bin">
 <button onclick="go()">Upload and install</button>
 <progress id="p" max="100" value="0"></progress><p id="s"></p>
+<p><a href="/settings" style="color:#6cf">Home Wi-Fi &amp; Home Assistant settings</a></p>
 </div><script>
 function go(){var f=document.getElementById('f').files[0];if(!f){alert('Choose a .bin file');return;}
 var fd=new FormData();fd.append('update',f,f.name);var x=new XMLHttpRequest();
@@ -269,6 +272,7 @@ static void enterUpdateMode() {
   server = new WebServer(80);
   server->on("/", HTTP_GET, handleRoot);
   server->on("/update", HTTP_POST, handleUpdateDone, handleUpload);
+  otaAddRoutes(*server);
   server->onNotFound(handleRoot);
   server->begin();
 

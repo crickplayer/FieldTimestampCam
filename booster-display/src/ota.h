@@ -9,7 +9,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "1.3.1"
+#define FW_VERSION "1.4.0"
 
 void otaSetup();             // call at the start of setup()
 void otaLoop();              // call at the start of every loop()
@@ -19,3 +19,5 @@ const char *otaResetReason(); // "brownout", "crash", "watchdog" or ""
 bool otaTakeShortPress();     // true once after a single short BOOT tap
 bool otaTakeDoubleTap();      // true once after two quick taps
 void otaOnEnterUpdateMode();  // weak hook: free memory before Wi-Fi starts
+class WebServer;
+void otaAddRoutes(WebServer &srv);  // weak hook: extra pages (home.cpp: /settings)

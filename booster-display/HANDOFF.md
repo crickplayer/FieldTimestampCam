@@ -3,6 +3,36 @@
 ## Goal
 Show the battery info from a Leagend JS300 "Super Starter" (jump-start module installed in the car) on a 1.28" round GC9A01 240x240 SPI screen driven by an ESP32-C3 Super Mini. The data is what the "Super Starter" Android app shows (package `com.dc.js200`). The display must be read-only, with no start/boost or settings commands.
 
+## Firmware v1.4.0: Home Assistant over MQTT (built, not yet tested on hardware)
+- The user travels and wants to watch the car battery remotely. The board sits indoors within BLE range of the car, on home Wi-Fi.
+- The user's Home Assistant already has an MQTT broker (used by an Amazon air-quality monitor). The user chose MQTT discovery.
+- `src/home.h` / `src/home.cpp`:
+  - **Wi-Fi:** STA mode at 8.5 dBm (Super Mini). It reconnects by itself, and retries the join every 30 s.
+  - **MQTT:** PubSubClient in its own FreeRTOS task (stack 8 KB, priority 1), so a slow broker never blocks the display or BLE.
+    - LWT `booster/booster_xxxx/status` offline/online; state JSON `booster/booster_xxxx/state`, retained, every 30 s (or 5 s after an important change).
+    - 15 discovery entities under `homeassistant/…/booster_xxxx/<key>/config`. Discovery is re-sent when `homeassistant/status` = online.
+  - **Settings:** saved in NVS namespace `home` (ssid, wpass, host, port, user, mpass). Entered on `192.168.4.1/settings` in update mode.
+    - `ota.cpp` only got a weak `otaAddRoutes()` hook and a link on the upload page. The updater itself is unchanged.
+  - `homeStop()` runs from `otaOnEnterUpdateMode()` before update mode takes the radio.
+- `main.cpp`:
+  - **Start-up order:** `homeSetup()` (Wi-Fi), then NimBLE, then the 115 KB frame. The frame is only allocated if 60 KB stays free with Wi-Fi on; otherwise the screen draws directly.
+  - BLE scan window drops from 80 to 30 ms (of 100) when the home link is on (coexistence; it's enabled in the framework sdkconfig).
+  - `buildHomeSnapshot()`:
+    - car comes from the newer of live data and broadcast, kept for 15 min, with its age;
+    - starter comes from live data only, kept for 5 min.
+  - Details page gets an 8th row, "Home Asst" (rows squeeze to 16 px). The version line ends in " HA" when connected.
+- **Checked here:**
+  - Builds: app 1,150,976 bytes = 87.8 % of the 1.25 MB slot (v1.3.1 was 1,099,392).
+  - Compiled `home.cpp` on the host with stub libraries: all 17 published messages are valid JSON, and every `value_template` key is in the state JSON.
+  - Settings page screenshot and details-page preview look right.
+- **Not checked:** on hardware. Watch these:
+  - heap with Wi-Fi + BLE + frame (the `[alive]` log prints `heap=`);
+  - BLE link stability with Wi-Fi coexistence;
+  - Wi-Fi range at 8.5 dBm.
+- Could not reach the user's laptop (Remote Control folders on DESKTOP-PG820KK aren't served to cloud sessions), so the HA side is a written guide: `HOME-ASSISTANT.md`.
+  - Broker: use HA's IP, not `core-mosquitto`.
+  - It includes automations for low battery, monitor offline and no starter data.
+
 ## Wi-Fi updates (OTA), from v1.2.0
 - **Every build must stay OTA-compatible.** Follow `HANDOFF-OTA-compatibility.md` (the user's rules from the v1.1.0 OTA session).
 - `src/ota.h` / `src/ota.cpp` contain the updater (written in this repo, because the v1.1.0 code was never pushed):

@@ -184,8 +184,9 @@ void drawDetails(Adafruit_GFX &g, const UiModel &m) {
   center(g, &FreeSansBold9pt7b, "DETAILS", CX, 40, MUTED);
   g.drawFastHLine(70, 48, 100, TRACK);
 
-  const int top = 62, step = 18, xl = 34, xr = 206;
-  for (int i = 0; i < m.rowCount && i < 7; i++) {
+  // 7 rows fit at 18 px; an 8th row squeezes them to 16 px
+  const int top = 62, step = m.rowCount > 7 ? 16 : 18, xl = 34, xr = 206;
+  for (int i = 0; i < m.rowCount && i < 8; i++) {
     int y = top + i * step;
     g.setFont(nullptr);
     g.setTextSize(1);

@@ -44,6 +44,7 @@ int main(int argc, char **argv) {
     row(m, "Car battery", "12.50 V  58%", ui::RED); row(m, "Starter", "14.80 V  98%", ui::GREEN);
     row(m, "Starter temp", "109\xB0" "F  43\xB0" "C"); row(m, "Engine", "off");
     row(m, "Starts", "1,284"); row(m, "Last crank", "10.42 V"); row(m, "Booster", "fw 1.4  -67 dBm");
+    row(m, "Home Asst", "connected", ui::GREEN);
     uiDraw(c, m); save(c, dir, "6-details"); }
   { uiDrawSplash(c, "v1.3.0"); save(c, dir, "0-splash"); }
   return 0;
